@@ -14,6 +14,7 @@ import { CACHE_TTL, STATION_SEARCH_LIMIT, type Period, TRENDING_LIMIT } from "..
 import { factory } from "../lib/env";
 import { logRequestError } from "../lib/error-logging";
 import { jsonError } from "../lib/http";
+import { findNearestLiveStation, NEAREST_STATION_MAX_KM } from "../lib/nearest-station";
 import { STATION_STATS_CACHE_CONTROL } from "../lib/top-station-cache";
 import { countryParamValidator, periodValidator, trainTypeValidator } from "../lib/validators";
 import { rateLimit, stationRateLimit } from "../middleware/rate-limit";
@@ -72,6 +73,34 @@ export const stationsRoutes = factory
   .createApp()
   .get("/search", rateLimit, stationSearchCache, (c) => {
     return c.json(getSearchResults(c.req.query("q")));
+  })
+  .get("/nearest", rateLimit, (c) => {
+    const lat = Number(c.req.query("lat"));
+    const lng = Number(c.req.query("lng"));
+    // Number("") is 0, so a missing parameter must not pass as the equator or meridian.
+    if (
+      !c.req.query("lat") ||
+      !c.req.query("lng") ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      Math.abs(lat) > 90 ||
+      Math.abs(lng) > 180
+    ) {
+      return jsonError(c, "Invalid coordinates. Provide lat and lng in decimal degrees.", 400);
+    }
+
+    // Each answer belongs to one position, so neither browsers nor the edge keep it.
+    c.header("Cache-Control", "no-store");
+
+    const station = findNearestLiveStation(lat, lng);
+    if (!station) {
+      return jsonError(
+        c,
+        `No station with live departures within ${NEAREST_STATION_MAX_KM} km of you.`,
+        404,
+      );
+    }
+    return c.json(station);
   })
   .get(
     "/trending",
