@@ -181,6 +181,7 @@ Authenticate cf with `pnpm --filter=web exec cf auth login`, configure the publi
 ```bash
 pnpm --filter=web exec cf workers secrets update MAPBOX_SERVER_TOKEN \
   --worker rail-radar-web --type secret_text --text "$MAPBOX_SERVER_TOKEN"
+pnpm --filter=web build
 pnpm --filter=web deploy
 ```
 
@@ -188,8 +189,8 @@ pnpm --filter=web deploy
 `CLOUDFLARE_ACCOUNT_ID`. Export `MAPBOX_SERVER_TOKEN` in your shell before running the secret update command.
 
 The Cloudflare Vite plugin builds the TanStack Start SSR handler and deploys the client output as
-Worker static assets in `.cloudflare/output/v1/`. `deploy` and `versions` run the build
-(including photo validation) before deploying the resulting artifact. `cloudflare.config.ts` also binds the R2 bucket and media rate limiter.
+Worker static assets in `.cloudflare/output/v1/`. `build` validates the photo catalog and writes
+that output; `deploy` uploads it as is (`--prebuilt`), so always build first. `cloudflare.config.ts` also binds the R2 bucket and media rate limiter.
 Regenerate `.cloudflare/types/index.d.ts` with `pnpm --filter=web cf-typegen` whenever those bindings
 change.
 
@@ -197,12 +198,16 @@ change.
 
 Worker Previews use the production custom domain as their base and do not expose `workers.dev`
 URLs. Workers Builds deploys the `preview` branch automatically. To deploy by hand from the
-`preview` branch, run the preview script; it validates the photo catalog and builds with
-`isPreview: true` before uploading:
+`preview` branch, build with `isPreview: true` and then upload that output. `deploy:preview`
+refuses output from a production build:
 
 ```bash
+CLOUDFLARE_PREVIEW_BUILD=true pnpm --filter=web build
 pnpm --filter=web deploy:preview
 ```
+
+Workers Builds does the same: the Preview build command sets `CLOUDFLARE_PREVIEW_BUILD=true`, and
+the deploy command only uploads, so each Preview prerenders the site once.
 
 cf defaults the Preview name to the current Git branch, so the `preview` branch is always
 available at `https://preview.railradar24.com`; other branches are served at
