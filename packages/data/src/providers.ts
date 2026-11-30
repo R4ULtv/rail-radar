@@ -70,8 +70,8 @@ export const PROVIDER_DETAILS: Record<ProviderId, { description: string; url: st
     url: "https://www.rejseplanen.dk",
   },
   db: {
-    description: "Deutsche Bahn's Timetables API.",
-    url: "https://developers.deutschebahn.com/db-api-marketplace/apis/product/160163/api/160160",
+    description: "Deutsche Bahn's OpenBoards API.",
+    url: "https://developers.deutschebahn.com/db-api-marketplace/apis/product/open-boards",
   },
   plk: {
     description: "PKP Polskie Linie Kolejowe's passenger data API.",

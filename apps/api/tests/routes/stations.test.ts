@@ -419,6 +419,30 @@ describe("GET /stations/:id/stats", () => {
 });
 
 describe("GET /stations/:id", () => {
+  it("returns an empty German board when OpenBoards recognizes the station", async () => {
+    fetchMock.on(
+      "/open-boards/v1/departures",
+      jsonResponse({
+        messages: {},
+        meta: { consideredStopPlaces: ["8004503"] },
+        stations: [{ stada: "4618", localizedNames: [{ language: "deu", name: "Oberammergau" }] }],
+      }),
+    );
+
+    const { response } = await request("/stations/DE04503");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ id: "DE04503", trains: [], info: null });
+    expect(response.headers.get("Cache-Control")).toBe(CACHE_TTL.STATION_DATA);
+
+    const providerRequests = fetchMock.requests.filter(({ url }) => url.includes("open-boards/v1"));
+    expect(providerRequests).toMatchObject([
+      {
+        url: "https://apis.deutschebahn.com/db-api-marketplace/apis/open-boards/v1/departures",
+        method: "POST",
+      },
+    ]);
+  });
+
   it("returns the live board for a rail station", async () => {
     fetchMock.on("api.irail.be", jsonResponse(irailBoard(2)));
 

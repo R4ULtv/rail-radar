@@ -295,6 +295,10 @@ Provider-backed scrapers require these Worker secrets:
 - `SNCF_API_KEY`
 - `MOBILITEIT_API_KEY`
 
+The German provider requires an
+[OpenBoards subscription](https://developers.deutschebahn.com/db-api-marketplace/apis/product/open-boards)
+on the DB Marketplace application used for `DB_CLIENT_ID` and `DB_API_KEY`.
+
 The Luxembourg key is issued free under CC BY 4.0 after registration with the Administration des
 transports publics. For production, export it as `MOBILITEIT_API_KEY` in your shell, then save it as a Worker secret
 (never in `cloudflare.config.ts`):
