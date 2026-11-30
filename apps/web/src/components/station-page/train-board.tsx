@@ -103,31 +103,32 @@ const loadingColumn = {
   onRetry: () => {},
 };
 
-/** The board as it first loads, for both viewports; CSS shows the one that fits. */
+/**
+ * The board as it first loads. The prerendered page can't know the viewport, so it renders one
+ * board that CSS fits to both: the toggle shows on mobile, the Arrivals column on desktop.
+ * Rendering the two layouts separately would double the skeleton markup on every station page.
+ */
 export function TrainBoardLoading({ arrivalsSupported = true }: { arrivalsSupported?: boolean }) {
   return (
-    <>
-      <div className="md:hidden">
-        <TrainColumn
-          title="Departures"
-          type="departures"
-          {...loadingColumn}
-          showTypeToggle
-          onTypeChange={loadingColumn.onRetry}
-          arrivalsDisabled={!arrivalsSupported}
-        />
-      </div>
-      <div className="hidden grid-cols-2 gap-6 md:grid">
-        <TrainColumn title="Departures" type="departures" {...loadingColumn} />
-        <TrainColumn
-          title="Arrivals"
-          type="arrivals"
-          {...loadingColumn}
-          unavailableMessage={
-            arrivalsSupported ? undefined : "Live arrivals for Luxembourg are coming soon."
-          }
-        />
-      </div>
-    </>
+    <div className="md:grid md:grid-cols-2 md:gap-6">
+      <TrainColumn
+        title="Departures"
+        type="departures"
+        {...loadingColumn}
+        showTypeToggle
+        onTypeChange={loadingColumn.onRetry}
+        arrivalsDisabled={!arrivalsSupported}
+        typeToggleClassName="md:hidden"
+      />
+      <TrainColumn
+        title="Arrivals"
+        type="arrivals"
+        {...loadingColumn}
+        className="hidden md:flex"
+        unavailableMessage={
+          arrivalsSupported ? undefined : "Live arrivals for Luxembourg are coming soon."
+        }
+      />
+    </div>
   );
 }
