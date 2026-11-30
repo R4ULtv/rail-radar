@@ -81,14 +81,14 @@ function TermsOfServicePage() {
             <li>
               <strong className="text-foreground">Germany</strong> &mdash;{" "}
               <a
-                href="https://developers.deutschebahn.com/db-api-marketplace/apis/product/160163/api/160160"
+                href="https://developers.deutschebahn.com/db-api-marketplace/apis/product/open-boards"
                 className="text-foreground underline"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Deutsche Bahn (DB) Timetables API
+                Deutsche Bahn (DB) OpenBoards API
               </a>
-              , combining published station timetables with available updates for delays,
+              , providing scheduled and real-time arrivals and departures, including delays,
               cancellations, platforms, and passenger messages
             </li>
             <li>

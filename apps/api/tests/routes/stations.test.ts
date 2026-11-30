@@ -2,6 +2,8 @@ import { createHmac } from "node:crypto";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { stationById, stations } from "@repo/data/stations";
+
 import { CACHE_TTL } from "../../src/constants";
 import { STATION_STATS_CACHE_CONTROL } from "../../src/lib/top-station-cache";
 import {
@@ -164,6 +166,52 @@ describe("GET /stations/search", () => {
     expect(response.status).toBe(200);
     expect(logs.warnings()[0]).toMatchObject({ cacheOperation: "put" });
   });
+});
+
+describe("GET /stations/nearest", () => {
+  it("returns the closest rail station with a live board", async () => {
+    const { lat, lng } = stationById.get(BE_STATION)!.geo!;
+    const { response } = await request(`/stations/nearest?lat=${lat}&lng=${lng}`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({
+      id: BE_STATION,
+      name: BE_NAME,
+      type: "rail",
+      distance: 0,
+    });
+  });
+
+  it("skips metro and light rail stops", async () => {
+    const metro = stations.find(({ id, type }) => type === "metro" && id.startsWith("IT"))!;
+    const { response } = await request(
+      `/stations/nearest?lat=${metro.geo!.lat}&lng=${metro.geo!.lng}`,
+    );
+
+    const body = (await response.json()) as { id: string; type: string; distance: number };
+    expect(body.type).toBe("rail");
+    expect(body.id).not.toBe(metro.id);
+    expect(body.distance).toBeGreaterThan(0);
+  });
+
+  it("returns 404 far from every live station", async () => {
+    const { response } = await request("/stations/nearest?lat=40&lng=-30");
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({
+      error: "No station with live departures within 50 km of you.",
+    });
+  });
+
+  it.each(["", "?lat=45", "?lat=45&lng=", "?lat=abc&lng=9", "?lat=91&lng=9", "?lat=45&lng=181"])(
+    "rejects invalid coordinates (%s)",
+    async (query) => {
+      const { response } = await request(`/stations/nearest${query}`);
+
+      expect(response.status).toBe(400);
+    },
+  );
 });
 
 describe("GET /stations/trending", () => {
@@ -371,6 +419,30 @@ describe("GET /stations/:id/stats", () => {
 });
 
 describe("GET /stations/:id", () => {
+  it("returns an empty German board when OpenBoards recognizes the station", async () => {
+    fetchMock.on(
+      "/open-boards/v1/departures",
+      jsonResponse({
+        messages: {},
+        meta: { consideredStopPlaces: ["8004503"] },
+        stations: [{ stada: "4618", localizedNames: [{ language: "deu", name: "Oberammergau" }] }],
+      }),
+    );
+
+    const { response } = await request("/stations/DE04503");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ id: "DE04503", trains: [], info: null });
+    expect(response.headers.get("Cache-Control")).toBe(CACHE_TTL.STATION_DATA);
+
+    const providerRequests = fetchMock.requests.filter(({ url }) => url.includes("open-boards/v1"));
+    expect(providerRequests).toMatchObject([
+      {
+        url: "https://apis.deutschebahn.com/db-api-marketplace/apis/open-boards/v1/departures",
+        method: "POST",
+      },
+    ]);
+  });
+
   it("returns the live board for a rail station", async () => {
     fetchMock.on("api.irail.be", jsonResponse(irailBoard(2)));
 

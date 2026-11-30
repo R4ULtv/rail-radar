@@ -9,6 +9,7 @@ import {
   CardTitle,
 } from "@repo/ui/components/card";
 import { ToggleGroup, ToggleGroupItem } from "@repo/ui/components/toggle-group";
+import { cn } from "@repo/ui/lib/utils";
 import { TrainRow, TrainRowSkeleton } from "@/components/train-row";
 import { EmptyTrainBoard, TrainBoardNotice } from "@/components/train-board-notice";
 import { ArrowDownLeftIcon, ArrowUpRightIcon } from "lucide-react";
@@ -29,6 +30,8 @@ interface TrainColumnProps {
   onTypeChange?: (type: "arrivals" | "departures") => void;
   arrivalsDisabled?: boolean;
   unavailableMessage?: string;
+  className?: string;
+  typeToggleClassName?: string;
 }
 
 export function TrainColumn({
@@ -45,12 +48,19 @@ export function TrainColumn({
   onTypeChange,
   arrivalsDisabled = false,
   unavailableMessage,
+  className,
+  typeToggleClassName,
 }: TrainColumnProps) {
   const hasSnapshot = trainData !== null;
   const Icon = type === "departures" ? ArrowUpRightIcon : ArrowDownLeftIcon;
 
   return (
-    <Card className="flex h-full flex-col gap-4 rounded-none pt-4 pb-0 shadow-none ring-0 md:rounded-4xl md:py-4 md:shadow-md md:ring-1">
+    <Card
+      className={cn(
+        "flex h-full flex-col gap-4 rounded-none pt-4 pb-0 shadow-none ring-0 md:rounded-4xl md:py-4 md:shadow-md md:ring-1",
+        className,
+      )}
+    >
       <CardHeader className="px-4">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base">
@@ -67,6 +77,7 @@ export function TrainColumn({
               size="sm"
               variant="outline"
               spacing={0}
+              className={typeToggleClassName}
             >
               <ToggleGroupItem
                 value="departures"
@@ -105,7 +116,7 @@ export function TrainColumn({
           <TrainBoardNotice hasSnapshot={false} isValidating={isValidating} onRetry={onRetry} />
         ) : !hasSnapshot && isLoading ? (
           <div>
-            {Array.from({ length: 8 }).map((_, i) => (
+            {Array.from({ length: 5 }).map((_, i) => (
               <TrainRowSkeleton key={i} />
             ))}
           </div>

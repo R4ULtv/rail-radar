@@ -14,6 +14,12 @@ const PRAGUE_BOARD = "/cestujici/infotabule?station=5457076";
 const temporarilyUnavailable = `<div id="p_p_id_tabule_WAR_szdc_boards_web_">
   <div class="portlet-body"><div class="alert alert-error">Tabule je momentálně nedostupný.</div></div>
 </div>`;
+// The F5 firewall's HTTP 200 block page, as it reached the Worker in production (246 bytes).
+const wafRejected = `<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. Please consult with your administrator.<br><br>Your support ID is: 1234567890123456789<br><br><a href='javascript:history.back();'>[Go Back]</a></body></html>`;
+const outages = [
+  ["a temporary board outage", temporarilyUnavailable],
+  ["a firewall rejection", wafRejected],
+] as const;
 const ID = "_tabule_WAR_szdc_boards_web_:tabsForm:tabview";
 // Infotabule returns this single-tab view for catalogued stations such as Třebívlice.
 const picker = (extraTab = "") => `<div id="${ID}">
@@ -247,41 +253,43 @@ describe("Czech station boards", () => {
     expect(fetchMock.requests).toHaveLength(1);
   });
 
-  it.each(["arrivals", "departures"] as const)(
-    "recovers Prague %s after a temporary board outage",
-    async (type) => {
-      fetchMock
-        .once(PRAGUE_BOARD, textResponse(temporarilyUnavailable))
-        .on(PRAGUE_BOARD, textResponse(board()));
-      const { response, env } = await request(`/stations/CZ5457076?type=${type}`);
-      expect(response.status).toBe(200);
+  it.each(
+    outages.flatMap(([cause, html]) =>
+      (["arrivals", "departures"] as const).map((type) => [type, cause, html] as const),
+    ),
+  )("recovers Prague %s after %s", async (type, _cause, html) => {
+    fetchMock.once(PRAGUE_BOARD, textResponse(html)).on(PRAGUE_BOARD, textResponse(board()));
+    const { response, env } = await request(`/stations/CZ5457076?type=${type}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      trains: [type === "arrivals" ? { origin: "Praha hl.n." } : { destination: "Brno hl.n." }],
+    });
+    expect(fetchMock.requests.map((r) => r.headers.get("User-Agent"))).toEqual([
+      expect.stringContaining("RailRadar"),
+      expect.stringContaining("RailRadar"),
+    ]);
+    expect(env.PROVIDER_ANALYTICS.writeDataPoint).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(outages)(
+    "reports one provider failure when %s persists after retry",
+    async (_cause, html) => {
+      captureLogs();
+      fetchMock.on(PRAGUE_BOARD, textResponse(html));
+      const { response, env } = await request("/stations/CZ5457076?type=departures");
+      expect(response.status).toBe(503);
       expect(await response.json()).toMatchObject({
-        trains: [type === "arrivals" ? { origin: "Praha hl.n." } : { destination: "Brno hl.n." }],
+        error: expect.stringContaining("temporarily unavailable"),
       });
-      expect(fetchMock.requests.map((r) => r.headers.get("User-Agent"))).toEqual([
-        expect.stringContaining("RailRadar"),
-        expect.stringContaining("RailRadar"),
-      ]);
+      expect(fetchMock.requests).toHaveLength(2);
       expect(env.PROVIDER_ANALYTICS.writeDataPoint).toHaveBeenCalledTimes(1);
+      expect(env.PROVIDER_ANALYTICS.writeDataPoint).toHaveBeenCalledWith({
+        blobs: ["spravazeleznic", "live", "error", "departures", "CZ5457076", "cz"],
+        doubles: [expect.any(Number), 503],
+        indexes: ["spravazeleznic"],
+      });
     },
   );
-
-  it("reports one provider failure when the Prague board is still unavailable after retry", async () => {
-    captureLogs();
-    fetchMock.on(PRAGUE_BOARD, textResponse(temporarilyUnavailable));
-    const { response, env } = await request("/stations/CZ5457076?type=departures");
-    expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({
-      error: expect.stringContaining("temporarily unavailable"),
-    });
-    expect(fetchMock.requests).toHaveLength(2);
-    expect(env.PROVIDER_ANALYTICS.writeDataPoint).toHaveBeenCalledTimes(1);
-    expect(env.PROVIDER_ANALYTICS.writeDataPoint).toHaveBeenCalledWith({
-      blobs: ["spravazeleznic", "live", "error", "departures", "CZ5457076", "cz"],
-      doubles: [expect.any(Number), 503],
-      indexes: ["spravazeleznic"],
-    });
-  });
 
   it.each(["arrivals", "departures"] as const)(
     "reports a picker-only %s response as unavailable and records a successful provider fetch",

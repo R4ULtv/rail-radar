@@ -10,6 +10,11 @@ const BOARD_URL = "https://www.spravazeleznic.cz/cestujici/infotabule";
 const HEADERS = { "User-Agent": "RailRadar/1.0 (+https://railradar24.com)" };
 /** Shown by Infotabule for a known station that has no electronic passenger information. */
 const NO_BOARD = "nejsou v této stanici k dispozici";
+/**
+ * The site's F5 web application firewall intermittently answers Cloudflare egress with this
+ * 246-byte block page, served as HTTP 200, instead of the board.
+ */
+const WAF_REJECTED = "The requested URL was rejected";
 
 type BoardType = "arrivals" | "departures";
 
@@ -43,7 +48,7 @@ function minuteDifference(later: number, earlier: number): number {
   return ((later - earlier + 2160) % 1440) - 720;
 }
 
-/** Returns null when Infotabule explicitly reports a temporary board outage. */
+/** Returns null for a temporary board outage or a firewall rejection, which are worth a retry. */
 async function parseBoard(
   html: string,
   type: BoardType,
@@ -163,6 +168,7 @@ async function parseBoard(
   finishRow();
   if (!foundTable) {
     if (cleanText(portletError).includes("Tabule je momentálně nedostupný")) return null;
+    if (html.includes(WAF_REJECTED)) return null;
     // Some catalogued stops open only the station picker. A normal board also has a picker,
     // but it has additional tabs even when one direction's table is missing or malformed.
     const pickerOnly = hasVisiblePicker && tabCount === 1;
