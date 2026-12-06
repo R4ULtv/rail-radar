@@ -9,6 +9,7 @@ import { Map as MapGL, type MapEvent, type ViewStateChangeEvent } from "react-ma
 import { AnnouncementBanner } from "@/components/announcement-banner";
 import { MapControls } from "@/components/map-controls";
 import MapLoading from "@/components/map-loading";
+import { NearbyStationFinder } from "@/components/nearby-station-finder";
 import { Search } from "@/components/search";
 import StationInfo from "@/components/station-info";
 import { StationMarkers } from "@/components/station-markers";
@@ -127,6 +128,8 @@ function ConfiguredMap() {
   const hasUrlParams =
     search.lat !== undefined || search.lng !== undefined || search.zoom !== undefined;
   const [hasInitialUrlParams] = useState(hasUrlParams);
+  // NearbyStationFinder takes over locating, so the map doesn't jump mid-flight to the station.
+  const [isNearbyRequest] = useState(search.nearby === true);
 
   const [{ initialPosition, userLocation }, dispatch] = useReducer(mapReducer, null, () => {
     const lastUserLocation = loadLastUserLocation();
@@ -151,7 +154,7 @@ function ConfiguredMap() {
   const [isAutoLocating, setIsAutoLocating] = useState(false);
 
   useEffect(() => {
-    if (!navigator.geolocation) return;
+    if (!navigator.geolocation || isNearbyRequest) return;
 
     let cancelled = false;
 
@@ -217,7 +220,7 @@ function ConfiguredMap() {
     return () => {
       cancelled = true;
     };
-  }, [hasInitialUrlParams, setSearch]);
+  }, [hasInitialUrlParams, isNearbyRequest, setSearch]);
 
   const handleMoveEnd = useCallback(
     (e: ViewStateChangeEvent) => {
@@ -312,6 +315,7 @@ function ConfiguredMap() {
             onUserLocationChange={handleUserLocationChange}
           />
           <StationInfo />
+          <NearbyStationFinder onLocation={handleUserLocationChange} />
         </SelectedStationProvider>
       </MapGL>
     </div>

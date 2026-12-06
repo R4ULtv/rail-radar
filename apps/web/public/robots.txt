@@ -4,5 +4,7 @@ Disallow: /*?*lat=*
 Disallow: /*?*lng=*
 Disallow: /*?*zoom=*
 Disallow: /*?*station=*
+Disallow: /nearby
+Disallow: /*?*nearby=*
 
 Sitemap: https://www.railradar24.com/sitemap.xml
