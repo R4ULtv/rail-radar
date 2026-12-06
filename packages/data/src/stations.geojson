@@ -238853,19 +238853,6 @@
     {
       "type": "Feature",
       "properties": {
-        "id": "IT255",
-        "name": "Genova Piazza Principe Sotterranea",
-        "type": "rail",
-        "importance": 4
-      },
-      "geometry": {
-        "type": "Point",
-        "coordinates": [8.9214, 44.41744]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
         "id": "IT2550",
         "name": "S.Martino In Gattara",
         "type": "rail",
