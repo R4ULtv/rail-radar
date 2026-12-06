@@ -168,14 +168,21 @@
   });
 
   onMount(() => {
-    map = new maplibregl.Map({
-      container,
-      style: "https://tiles.openfreemap.org/styles/dark",
-      center: [12.5, 42.5],
-      zoom: 5,
-      maxPitch: 0,
-      attributionControl: false,
-    });
+    try {
+      map = new maplibregl.Map({
+        container,
+        style: "https://tiles.openfreemap.org/styles/dark",
+        center: [12.5, 42.5],
+        zoom: 5,
+        maxPitch: 0,
+        attributionControl: false,
+      });
+    } catch (cause) {
+      // WebGL can be unavailable (GPU blocklisted, hardware acceleration off); keep the page usable.
+      console.error("Failed to create the line map", cause);
+      error = cause instanceof Error ? cause.message : String(cause);
+      return;
+    }
     map.setMissingStyleImageResolver((id) => {
       if (map && !map.hasImage(id))
         map.addImage(id, { width: 1, height: 1, data: new Uint8Array(4) });

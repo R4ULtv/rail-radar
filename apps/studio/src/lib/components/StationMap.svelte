@@ -46,6 +46,7 @@
   let map: Map | null = null;
   let marker: Marker | null = null;
   let loaded = $state(false);
+  let mapError = $state<string | null>(null);
 
   const selectedStation = $derived(
     selectedStationId ? stations.find((station) => station.id === selectedStationId) : null,
@@ -228,16 +229,23 @@
   });
 
   onMount(() => {
-    map = new maplibregl.Map({
-      container: container!,
-      style: "https://tiles.openfreemap.org/styles/dark",
-      center: [12, 50],
-      zoom: 4,
-      maxPitch: 0,
-      minZoom: 1,
-      maxZoom: 18,
-      attributionControl: false,
-    });
+    try {
+      map = new maplibregl.Map({
+        container: container!,
+        style: "https://tiles.openfreemap.org/styles/dark",
+        center: [12, 50],
+        zoom: 4,
+        maxPitch: 0,
+        minZoom: 1,
+        maxZoom: 18,
+        attributionControl: false,
+      });
+    } catch (cause) {
+      // WebGL can be unavailable (GPU blocklisted, hardware acceleration off); keep the page usable.
+      console.error("Failed to create the station map", cause);
+      mapError = cause instanceof Error ? cause.message : String(cause);
+      return;
+    }
     const observer = new ResizeObserver(() => map?.resize());
     observer.observe(container!);
 
@@ -337,7 +345,13 @@
     </div>
   </div>
 
-  {#if isAddingStation || isPlacingStation}
+  {#if mapError}
+    <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+      <div role="alert" class="max-w-sm rounded-md bg-black/75 px-4 py-2 text-sm text-white">
+        Map unavailable: {mapError}
+      </div>
+    </div>
+  {:else if isAddingStation || isPlacingStation}
     <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
       <div class="rounded-md bg-black/75 px-4 py-2 text-sm text-white">
         {isAddingStation
