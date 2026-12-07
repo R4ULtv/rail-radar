@@ -10,6 +10,7 @@ import { StationHeader } from "@/components/station-page/station-header";
 import { StationActions } from "@/components/station-page/station-actions";
 import { StationStats } from "@/components/station-page/station-stats";
 import { NearbyStations } from "@/components/station-page/nearby-stations";
+import { StationConnections } from "@/components/station-page/station-connections";
 import { TrainBoard, TrainBoardLoading } from "@/components/station-page/train-board";
 import { AppPromo } from "@/components/station-page/app-promo";
 import { Skeleton } from "@repo/ui/components/skeleton";
@@ -37,6 +38,7 @@ type StationPageData = NonNullable<Awaited<ReturnType<typeof loadStationPage>>>;
 function StationPage({
   station,
   photos,
+  connections,
   nearbyStations,
   code,
   countryCode,
@@ -106,14 +108,14 @@ function StationPage({
         {/* Station header */}
         <StationHeader station={station} />
 
-        {/* Stats and nearby stations row. On desktop the app invitation fills the space under
-            the stats; on phones it follows the nearby stations. */}
+        {/* Stats, connections and nearby stations row. On desktop the app invitation fills the
+            space under the stats; on phones it follows the nearby stations. */}
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:grid-rows-[auto_1fr]">
           <StationStats stationId={station.id} />
-          <NearbyStations
-            stations={nearbyStations}
-            className="md:col-start-2 md:row-span-2 md:row-start-1"
-          />
+          <div className="flex flex-col gap-6 md:col-start-2 md:row-span-2 md:row-start-1">
+            <StationConnections stations={connections} />
+            <NearbyStations stations={nearbyStations} />
+          </div>
           <AppPromo className="md:col-start-1 md:self-start" />
         </div>
       </div>

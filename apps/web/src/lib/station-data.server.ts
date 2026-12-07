@@ -10,10 +10,12 @@ import {
   getCountrySlug,
 } from "@repo/data/countries";
 import { getCountryStationBounds, getStationsByCountry } from "@repo/data/directory";
-import { stationById } from "@repo/data/stations";
+import { getStationLines } from "@repo/data/lines";
+import { getStationConnections, stationById } from "@repo/data/stations";
 import nearbyStationIds from "virtual:nearby-stations";
-import { resolveNearbyStations } from "@/lib/nearby-stations";
+import { resolveNearbyStations, stationDistance } from "@/lib/nearby-stations";
 import type { NearbyStation, StationWithGeo } from "@/lib/nearby-stations";
+import { getLineColor } from "@/lib/line-colors";
 import type { Metadata } from "@/lib/metadata";
 import { isStationPagePrerendered } from "@/lib/station-prerender";
 import { getStationPhotoManifest } from "@/lib/station-photo-manifest.server";
@@ -36,6 +38,35 @@ export function getRailStation(id: string): StationWithGeo | null {
 
 export function getNearbyStations(station: StationWithGeo): NearbyStation[] {
   return resolveNearbyStations(station, nearbyStationIds[station.id] ?? [], stationById);
+}
+
+export type StationConnection = NearbyStation & {
+  lines: { id: string; code: string | null; name: string; color: string }[];
+};
+
+const connectionTypeOrder = { rail: 0, metro: 1, light: 2, freight: 3 };
+
+/** The stations in this station's hub, which passengers can walk to: rail first, then nearest. */
+export function getConnections(station: StationWithGeo): StationConnection[] {
+  return getStationConnections(station.id)
+    .flatMap((other) => {
+      if (!other.geo) return [];
+      const withGeo = { ...other, geo: other.geo };
+      return {
+        ...withGeo,
+        distance: stationDistance(station, withGeo),
+        lines: getStationLines(other.id).map((line) => ({
+          id: line.id,
+          code: line.code,
+          name: line.name,
+          color: getLineColor(line),
+        })),
+      };
+    })
+    .sort(
+      (a, b) =>
+        connectionTypeOrder[a.type] - connectionTypeOrder[b.type] || a.distance - b.distance,
+    );
 }
 
 function getStationMetadata(station: StationWithGeo): Metadata {
@@ -96,6 +127,7 @@ export function getStationPageData(id: string) {
   return {
     station,
     photos: getStationPhotoManifest(station.id)?.images ?? [],
+    connections: getConnections(station),
     nearbyStations: getNearbyStations(station),
     code,
     countryCode: code?.toUpperCase() ?? null,
