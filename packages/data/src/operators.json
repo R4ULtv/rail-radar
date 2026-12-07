@@ -4462,6 +4462,29 @@
     ]
   },
   {
+    "slug": "uestra",
+    "name": "ÜSTRA",
+    "logoPath": "de/uestra",
+    "countries": ["de"],
+    "operatorTypes": ["light-rail"],
+    "bounds": [9.5866, 52.2261, 9.8687, 52.4481],
+    "description": "ÜSTRA operates Hannover’s Stadtbahn network and local buses. Central tunnels and surface corridors connect the city with Garbsen, Langenhagen, Hemmingen, Laatzen and Sarstedt, while separate routes serve the exhibition grounds and major railway interchanges.",
+    "website": "https://www.uestra.de",
+    "founded": null,
+    "headquarters": "Hannover, Germany",
+    "networkKm": null,
+    "annualPassengers": null,
+    "serviceTypes": ["commuter"],
+    "parentCompany": null,
+    "links": [
+      {
+        "label": "Official website",
+        "url": "https://www.uestra.de",
+        "type": "website"
+      }
+    ]
+  },
+  {
     "slug": "ratp",
     "name": "RATP",
     "logoPath": "fr/ratp",
