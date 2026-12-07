@@ -48,11 +48,15 @@ function minuteDifference(later: number, earlier: number): number {
   return ((later - earlier + 2160) % 1440) - 720;
 }
 
-/** Returns null for a temporary board outage or a firewall rejection, which are worth a retry. */
+/** A string identifies a response worth retrying and explains a persistent failure in logs. */
 async function parseBoard(
   html: string,
   type: BoardType,
-): Promise<Pick<ScrapeResult, "trains" | "info"> | null> {
+): Promise<
+  | Pick<ScrapeResult, "trains" | "info">
+  | "Infotabule portlet unavailable"
+  | "Infotabule firewall rejection"
+> {
   const arrival = type === "arrivals";
   // PrimeFaces prefixes generated IDs, so match the stable suffix.
   const table = `tbody[id$="${arrival ? "listArrivals" : "listDepartures"}_data"]`;
@@ -167,8 +171,10 @@ async function parseBoard(
     .text();
   finishRow();
   if (!foundTable) {
-    if (cleanText(portletError).includes("Tabule je momentálně nedostupný")) return null;
-    if (html.includes(WAF_REJECTED)) return null;
+    if (cleanText(portletError).includes("Tabule je momentálně nedostupný")) {
+      return "Infotabule portlet unavailable";
+    }
+    if (html.includes(WAF_REJECTED)) return "Infotabule firewall rejection";
     // Some catalogued stops open only the station picker. A normal board also has a picker,
     // but it has additional tabs even when one direction's table is missing or malformed.
     const pickerOnly = hasVisiblePicker && tabCount === 1;
@@ -202,27 +208,33 @@ export async function scrapeCzechTrains(
 
   const url = `${BOARD_URL}?station=${code}`;
   let fetchMs = 0;
+  async function fetchBoard(retry = false) {
+    const response = await fetchTextWithTimeout(
+      url,
+      "Czech",
+      { headers: HEADERS, ...(retry && { cache: "no-store" }) },
+      Math.max(1, FETCH_TIMEOUT_MS - fetchMs),
+    );
+    fetchMs += response.fetchMs;
+    return parseBoard(response.text, type);
+  }
+
   try {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const response = await fetchTextWithTimeout(
-        url,
-        "Czech",
-        { headers: HEADERS, ...(attempt > 0 && { cache: "no-store" }) },
-        Math.max(1, FETCH_TIMEOUT_MS - fetchMs),
+    let board = await fetchBoard();
+    if (typeof board === "string") board = await fetchBoard(true);
+    if (typeof board === "string") {
+      throw new ScraperError(
+        "The Czech station board is temporarily unavailable. Please try again.",
+        503,
+        undefined,
+        { cause: new Error(board) },
       );
-      fetchMs += response.fetchMs;
-      const board = await parseBoard(response.text, type);
-      if (board) return { ...board, timing: { fetchMs } };
     }
+    return { ...board, timing: { fetchMs } };
   } catch (error) {
     if (error instanceof ScraperError) {
       error.timing = { fetchMs: fetchMs + (error.timing?.fetchMs ?? 0) };
     }
     throw error;
   }
-  throw new ScraperError(
-    "The Czech station board is temporarily unavailable. Please try again.",
-    503,
-    { fetchMs },
-  );
 }

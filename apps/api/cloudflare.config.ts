@@ -24,8 +24,7 @@ export default defineConfig({
     },
     domains: ["api.railradar24.com"],
     triggers: [
-      // One synthetic departures request per provider (see src/provider-probes.ts). Hourly gives
-      // 24 a day, so a provider with no visitor traffic still has health in the 24-hour window.
+      // Check the providers scheduled in src/provider-probes.ts once an hour.
       triggers.scheduled({ schedule: "0 * * * *" }),
     ],
     env: {

@@ -253,7 +253,7 @@ src/
 │   ├── hungary.ts     # MÁV ticketing timetable (jegy.mav.hu) arrivals and departures
 │   └── czech.ts       # Czech Správa železnic scraper (HTML parsing)
 ├── analytics.ts   # Cloudflare Analytics Engine integration for visits and provider metrics
-├── provider-probes.ts # Hourly scheduled check of every provider
+├── provider-probes.ts # Hourly provider checks (Czech boards use live requests only)
 ├── provider-status.ts # Provider health and latency queries
 ├── search.ts      # Deterministic station search
 └── constants.ts   # Shared constants (cache TTL, timeouts, validation)

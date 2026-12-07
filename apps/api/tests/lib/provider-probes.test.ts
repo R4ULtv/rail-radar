@@ -1,4 +1,4 @@
-import { PROVIDERS } from "@repo/data/providers";
+import { PROVIDER_IDS } from "@repo/data/providers";
 import { stationById } from "@repo/data/stations";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getProviderByStationId } from "../../src/analytics";
@@ -27,8 +27,10 @@ const bindings = (env: ReturnType<typeof createEnv>) => env as unknown as Bindin
 const written = (env: ReturnType<typeof createEnv>) =>
   (env.PROVIDER_ANALYTICS as AnalyticsMock).writeDataPoint.mock.calls.map(([point]) => point);
 
+const expectedProviders = PROVIDER_IDS.filter((id) => id !== "spravazeleznic");
+
 describe("probe stations", () => {
-  it.each(PROVIDERS.map((provider) => [provider.id]))(
+  it.each(expectedProviders)(
     "%s probes a top-importance rail hub that its own scraper serves",
     (provider) => {
       const station = stationById.get(PROBE_STATIONS[provider]);
@@ -80,18 +82,19 @@ describe("probeProvider", () => {
 });
 
 describe("scheduled probes", () => {
-  it("requests every provider once and records one observation each, even when all fail", async () => {
+  it("skips Infotabule and records every other provider once, even when all fail", async () => {
     captureLogs();
     vi.spyOn(console, "log").mockImplementation(() => {});
     // No upstream is mocked, so every scraper fails; each must still be recorded.
     const env = createEnv();
     const results = await runProviderProbes(bindings(env));
-    expect(Object.keys(results)).toEqual(PROVIDERS.map((provider) => provider.id));
+    expect(fetchMock.requests.some(({ url }) => url.includes("spravazeleznic.cz"))).toBe(false);
+    expect(Object.keys(results)).toEqual(expectedProviders);
     expect(Object.values(results).every((result) => result === "error")).toBe(true);
     const points = written(env);
-    expect(points).toHaveLength(PROVIDERS.length);
-    expect(points.map((point) => point.blobs[1])).toEqual(PROVIDERS.map(() => "synthetic"));
-    expect(new Set(points.map((point) => point.blobs[0])).size).toBe(PROVIDERS.length);
+    expect(points).toHaveLength(expectedProviders.length);
+    expect(new Set(points.map((point) => point.blobs[0]))).toEqual(new Set(expectedProviders));
+    expect(points.every((point) => point.blobs[1] === "synthetic")).toBe(true);
   });
 
   it("runs the probes from the Worker's scheduled handler", async () => {
@@ -106,6 +109,6 @@ describe("scheduled probes", () => {
     );
     expect(ctx.waitUntil).toHaveBeenCalledTimes(1);
     await ctx.flush();
-    expect(written(env)).toHaveLength(PROVIDERS.length);
+    expect(written(env)).toHaveLength(expectedProviders.length);
   });
 });
