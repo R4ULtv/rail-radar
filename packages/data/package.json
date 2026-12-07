@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./countries": "./src/countries.ts",
     "./directory": "./src/directory.ts",
+    "./hubs": "./src/hubs.ts",
     "./lines": "./src/lines.ts",
     "./lines.json": "./src/lines.json",
     "./lines/*": "./src/lines/*",
@@ -14,8 +15,6 @@
     "./providers": "./src/providers.ts",
     "./status": "./src/status.ts",
     "./stations": "./src/stations.ts",
-    "./transfers": "./src/transfers.ts",
-    "./transfers.json": "./src/transfers.json",
     "./types": "./src/types.ts"
   },
   "scripts": {

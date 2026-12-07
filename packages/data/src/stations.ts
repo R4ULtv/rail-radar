@@ -16,6 +16,7 @@ export const stationsGeoJSON = stationsGeoJSONData as StationFeatureCollection;
  */
 const stationList: Station[] = [];
 const stationIndex = new Map<string, Station>();
+const hubIndex = new Map<string, Station[]>();
 
 for (const { properties, geometry } of stationsGeoJSON.features) {
   const station: Station = {
@@ -24,6 +25,7 @@ for (const { properties, geometry } of stationsGeoJSON.features) {
     type: properties.type,
     importance: properties.importance,
     kind: properties.kind,
+    hub: properties.hub,
     geo: {
       lat: geometry.coordinates[1]!,
       lng: geometry.coordinates[0]!,
@@ -32,9 +34,26 @@ for (const { properties, geometry } of stationsGeoJSON.features) {
 
   stationList.push(station);
   stationIndex.set(station.id, station);
+  if (station.hub) {
+    const members = hubIndex.get(station.hub);
+    if (members) members.push(station);
+    else hubIndex.set(station.hub, [station]);
+  }
 }
 
 export const stations: Station[] = stationList;
 
 /** Station lookup by ID - O(1) instead of O(n) */
 export const stationById: Map<string, Station> = stationIndex;
+
+const noConnections: readonly Station[] = [];
+
+/**
+ * The other stations in this station's hub, which a passenger can walk to, such as the
+ * Centrale FS metro stop for Milano Centrale. Empty when the station has no hub.
+ */
+export function getStationConnections(stationId: string): readonly Station[] {
+  const hub = stationIndex.get(stationId)?.hub;
+  if (!hub) return noConnections;
+  return hubIndex.get(hub)!.filter((station) => station.id !== stationId);
+}

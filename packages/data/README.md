@@ -9,6 +9,7 @@ src/
 ├── index.ts            # Main entry point
 ├── stations.ts         # Station data exports (GeoJSON + derived arrays)
 ├── directory.ts        # Stations grouped by country and country bounds
+├── hubs.ts             # Hub key, grouping and validation helpers (see docs/hubs.md)
 ├── countries.ts        # Country codes and lookup utilities
 ├── operators.ts        # Operator data loader and exports
 ├── operators.json      # Train operator dataset
@@ -38,7 +39,10 @@ import {
 ### Subpath Import (`@repo/data/stations`)
 
 ```ts
-import { stations, stationById, stationsGeoJSON } from "@repo/data/stations";
+import { stations, stationById, stationsGeoJSON, getStationConnections } from "@repo/data/stations";
+
+// Stations in the same hub, a short walk away (docs/hubs.md)
+getStationConnections("IT1728"); // → [Centrale FS (Milano)]
 ```
 
 ### Subpath Import (`@repo/data/operators`)

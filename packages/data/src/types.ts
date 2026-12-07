@@ -11,6 +11,11 @@ export interface Station {
   importance: 1 | 2 | 3 | 4;
   /** Set on freight stations only. */
   kind?: FreightKind;
+  /**
+   * Interchange key shared by stations close enough to change between on foot, like Milano
+   * Centrale and the Centrale FS metro stop (both "it-milano-centrale"). See docs/hubs.md.
+   */
+  hub?: string;
   geo?: {
     lat: number;
     lng: number;
@@ -24,6 +29,11 @@ export interface StationProperties {
   importance: 1 | 2 | 3 | 4;
   /** Set on freight stations only. */
   kind?: FreightKind;
+  /**
+   * Interchange key shared by stations close enough to change between on foot, like Milano
+   * Centrale and the Centrale FS metro stop (both "it-milano-centrale"). See docs/hubs.md.
+   */
+  hub?: string;
 }
 
 export type StationFeature = Feature<Point, StationProperties>;
@@ -78,12 +88,6 @@ export interface Line {
    */
   service?: LineServicePeriod[];
 }
-
-/**
- * Stations close enough to change between on foot, like Milano Centrale and the Centrale FS metro
- * stop: two or more station IDs, each in one group at most.
- */
-export type TransferGroup = string[];
 
 /** Track of every branch of a line, stored separately in src/lines/<line-id>.json. */
 export type LineGeometry = MultiLineString;
