@@ -4114,33 +4114,6 @@
     ]
   },
   {
-    "id": "de-hannover-10",
-    "code": "10",
-    "name": "Stadtbahn 10",
-    "description": "Line 10 links Ahlem with Hauptbahnhof/ZOB through Limmer, Linden and Hannover’s surface city-centre corridor. It serves Steintor and the main bus and railway interchange. Line 12 reaches Ahlem via a different central tunnel route, so the two services have distinct stop patterns.",
-    "type": "light",
-    "color": "#76B82A",
-    "operator": "uestra",
-    "routes": [
-      {
-        "stations": [
-          "DEL00479",
-          "DEL00535",
-          "DEL00519",
-          "DEL00546",
-          "DEL00656",
-          "DEL00591",
-          "DEL00489",
-          "DEL00539",
-          "DEL00540",
-          "DEM4350778801",
-          "DEL00548",
-          "DEL00549"
-        ]
-      }
-    ]
-  },
-  {
     "id": "de-hannover-11",
     "code": "11",
     "name": "Stadtbahn 11",
@@ -4163,34 +4136,6 @@
           "DEM4364789315",
           "DEL00494",
           "DEL00544"
-        ]
-      }
-    ]
-  },
-  {
-    "id": "de-hannover-12",
-    "code": "12",
-    "name": "Stadtbahn 12",
-    "description": "Line 12 connects Ahlem with Hannover Hauptbahnhof using the tunnel through Waterloo, Markthalle/Landtag and Kröpcke. It shares the outer Ahlem corridor with line 10 but follows a different central route. Service availability should be checked when choosing between the two lines.",
-    "type": "light",
-    "color": "#76B82A",
-    "operator": "uestra",
-    "routes": [
-      {
-        "stations": [
-          "DEL00547",
-          "DEM4357261216",
-          "DEM4350779325",
-          "DEM4355198180",
-          "DEL00559",
-          "DEL00539",
-          "DEL00489",
-          "DEL00591",
-          "DEL00656",
-          "DEL00546",
-          "DEL00519",
-          "DEL00535",
-          "DEL00479"
         ]
       }
     ]
@@ -4235,33 +4180,6 @@
           "DEL00555",
           "DEL00553",
           "DEL00552"
-        ]
-      }
-    ]
-  },
-  {
-    "id": "de-hannover-17",
-    "code": "17",
-    "name": "Stadtbahn 17",
-    "description": "Line 17 connects Hannover Hauptbahnhof/ZOB with Wallensteinstraße through the surface city-centre route and Linden. It serves Steintor and the western side of the centre before continuing south, providing a direct connection from the railway and bus terminals to the Linden corridor.",
-    "type": "light",
-    "color": "#76B82A",
-    "operator": "uestra",
-    "routes": [
-      {
-        "stations": [
-          "DEL00549",
-          "DEL00548",
-          "DEM4350778801",
-          "DEL00540",
-          "DEL00559",
-          "DEL00630",
-          "DEL00480",
-          "DEL00633",
-          "DEL00504",
-          "DEL00629",
-          "DEL00509",
-          "DEL00650"
         ]
       }
     ]
