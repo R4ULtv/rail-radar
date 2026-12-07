@@ -14,6 +14,7 @@
     "./providers": "./src/providers.ts",
     "./status": "./src/status.ts",
     "./stations": "./src/stations.ts",
+    "./stations.geojson": "./src/stations.geojson",
     "./types": "./src/types.ts"
   },
   "scripts": {
