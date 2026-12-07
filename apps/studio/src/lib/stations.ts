@@ -57,6 +57,7 @@ export function featureToStation(feature: StationFeature): Station {
     ...(feature.properties.type === "freight" && feature.properties.kind
       ? { kind: feature.properties.kind }
       : {}),
+    ...(feature.properties.hub ? { hub: feature.properties.hub } : {}),
     geo: { lat: lat!, lng: lng! },
   };
 }
@@ -86,6 +87,7 @@ export function stationToFeature(station: Station): StationFeature {
       type: station.type,
       importance: station.importance,
       ...(station.type === "freight" && station.kind ? { kind: station.kind } : {}),
+      ...(station.hub ? { hub: station.hub } : {}),
     },
     geometry: {
       type: "Point",
@@ -531,6 +533,8 @@ export function applyStationUpdates(station: Station, updates: StationUpdates): 
             "Station",
           )
         : undefined,
+    // Hubs are edited in stations.geojson or with the hub scripts; see packages/data/docs/hubs.md.
+    hub: station.hub,
     geo: updatedGeo,
   };
 }
