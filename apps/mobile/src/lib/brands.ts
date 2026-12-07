@@ -537,6 +537,7 @@ const operatorLogos: Record<string, () => ImageSourcePropType> = {
   hochbahn: () => require("../../assets/generated/operator-logos/hochbahn.png"),
   mvg: () => require("../../assets/generated/operator-logos/mvg.png"),
   "vag-nuernberg": () => require("../../assets/generated/operator-logos/vag-nuernberg.png"),
+  uestra: () => require("../../assets/generated/operator-logos/uestra.png"),
   ratp: () => require("../../assets/generated/operator-logos/ratp.png"),
   tcl: () => require("../../assets/generated/operator-logos/tcl.png"),
   rtm: () => require("../../assets/generated/operator-logos/rtm.png"),
