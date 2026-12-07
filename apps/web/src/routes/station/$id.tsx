@@ -220,7 +220,7 @@ function StationLoading() {
           <div className="space-y-3">
             <Skeleton className="h-4 w-28" />
             <div className="space-y-2">
-              {Array.from({ length: 5 }).map((_, i) => (
+              {Array.from({ length: 4 }).map((_, i) => (
                 <div key={i} className="flex items-center justify-between">
                   <Skeleton className="h-4 w-32" />
                   <Skeleton className="h-4 w-12" />

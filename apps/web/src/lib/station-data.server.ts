@@ -44,6 +44,9 @@ export type StationConnection = NearbyStation & {
   lines: { id: string; code: string | null; name: string; color: string }[];
 };
 
+/** Connections and nearby stations share one column, so together they list at most this many. */
+const LISTED_STATIONS = 4;
+
 const connectionTypeOrder = { rail: 0, metro: 1, light: 2, freight: 3 };
 
 /** The stations in this station's hub, which passengers can walk to: rail first, then nearest. */
@@ -124,11 +127,15 @@ export function getStationPageData(id: string) {
   if (!station) return null;
 
   const code = getCountry(station.id);
+  const connections = getConnections(station);
   return {
     station,
     photos: getStationPhotoManifest(station.id)?.images ?? [],
-    connections: getConnections(station),
-    nearbyStations: getNearbyStations(station),
+    connections,
+    nearbyStations: getNearbyStations(station).slice(
+      0,
+      Math.max(0, LISTED_STATIONS - connections.length),
+    ),
     code,
     countryCode: code?.toUpperCase() ?? null,
     country: getCountry(station.id, { format: "name" }),
