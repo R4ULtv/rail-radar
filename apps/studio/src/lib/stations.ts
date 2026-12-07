@@ -533,7 +533,7 @@ export function applyStationUpdates(station: Station, updates: StationUpdates): 
             "Station",
           )
         : undefined,
-    // Hubs are edited in stations.geojson or with the hub scripts; see packages/data/docs/hubs.md.
+    // Studio doesn't edit hubs; they are set by hand in stations.geojson.
     hub: station.hub,
     geo: updatedGeo,
   };

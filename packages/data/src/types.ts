@@ -13,7 +13,7 @@ export interface Station {
   kind?: FreightKind;
   /**
    * Interchange key shared by stations close enough to change between on foot, like Milano
-   * Centrale and the Centrale FS metro stop (both "it-milano-centrale"). See docs/hubs.md.
+   * Centrale and the Centrale FS metro stop (both "it-milano-centrale").
    */
   hub?: string;
   geo?: {
@@ -31,7 +31,7 @@ export interface StationProperties {
   kind?: FreightKind;
   /**
    * Interchange key shared by stations close enough to change between on foot, like Milano
-   * Centrale and the Centrale FS metro stop (both "it-milano-centrale"). See docs/hubs.md.
+   * Centrale and the Centrale FS metro stop (both "it-milano-centrale").
    */
   hub?: string;
 }

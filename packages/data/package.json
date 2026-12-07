@@ -7,7 +7,6 @@
     ".": "./src/index.ts",
     "./countries": "./src/countries.ts",
     "./directory": "./src/directory.ts",
-    "./hubs": "./src/hubs.ts",
     "./lines": "./src/lines.ts",
     "./lines.json": "./src/lines.json",
     "./lines/*": "./src/lines/*",
