@@ -7,6 +7,7 @@ import { ListGroup } from "heroui-native/list-group";
 import { Separator } from "heroui-native/separator";
 import { Surface } from "heroui-native/surface";
 import BarChart from "lucide-react-native/icons/chart-no-axes-column";
+import Footprints from "lucide-react-native/icons/footprints";
 import Images from "lucide-react-native/icons/images";
 import Info from "lucide-react-native/icons/info";
 import MapPin from "lucide-react-native/icons/map-pin";
@@ -40,6 +41,7 @@ const photoWidth = 240;
 const photoHeight = 135;
 const photoHeaders = { "User-Agent": USER_AGENT };
 const nearbyStationsTitle = "Nearby stations";
+const connectionsTitle = "Connections";
 
 // expo-image caches the full-size photos and decodes them at the thumbnail's size.
 const StyledImage = withUniwind(Image);
@@ -48,6 +50,16 @@ function renderNearbyDistance(nearby: NearbyStation) {
   return (
     <Text className="text-sm text-muted" style={styles.tabularNums}>
       {formatDistance(nearby.distance)}
+    </Text>
+  );
+}
+
+function renderWalkDistance(connection: NearbyStation) {
+  // Measured between map points, not entrances, so to the nearest 10 m like the web.
+  const meters = Math.max(10, Math.round((connection.distance * 1000) / 10) * 10);
+  return (
+    <Text className="text-sm text-muted" style={styles.tabularNums}>
+      {meters} m
     </Text>
   );
 }
@@ -373,15 +385,26 @@ export const StationDetails = memo(function StationDetails({
           hasSuffix
         />
       ) : (
-        <StationSection
-          title={nearbyStationsTitle}
-          icon={MapPin}
-          stations={nearby.stations}
-          renderSuffix={renderNearbyDistance}
-          // Which lines each stop has, to tell the stops apart, and a change from a train.
-          showLines
-          onSelect={onSelectStation}
-        />
+        <>
+          {/* Stations in the same hub, such as the metro stop under the station. */}
+          <StationSection
+            title={connectionsTitle}
+            icon={Footprints}
+            stations={nearby.connections}
+            renderSuffix={renderWalkDistance}
+            showLines
+            onSelect={onSelectStation}
+          />
+          <StationSection
+            title={nearbyStationsTitle}
+            icon={MapPin}
+            stations={nearby.nearby}
+            renderSuffix={renderNearbyDistance}
+            // Which lines each stop has, to tell the stops apart, and a change from a train.
+            showLines
+            onSelect={onSelectStation}
+          />
+        </>
       )}
       {!hasStats ? null : stats.isLoading ? (
         <StationPopularitySkeleton mutedColor={mutedColor} />

@@ -3,11 +3,10 @@ import { useEffect, useState } from "react";
 
 import { useIsOnline } from "@/hooks/use-is-online";
 import { fetchApi, fetchWithUserAgent } from "@/lib/api";
-import { findNearbyStations, loadStations, type NearbyStation } from "@/lib/stations";
+import { findStationNeighbors, loadStations, type StationNeighbors } from "@/lib/stations";
 
 const webBaseUrl = "https://www.railradar24.com";
 const statsMaxAgeMs = 5 * 60 * 1000;
-const noNearbyStations: NearbyStation[] = [];
 
 interface Cached<T> {
   value: Promise<T>;
@@ -146,12 +145,14 @@ export function useStationPhotos(station: Station, enabled: boolean) {
   return { photos: value ?? [], isLoading: hasPhotos && isLoading };
 }
 
-/** The closest stations, found in the same station file the map shows. */
+const noNeighbors: StationNeighbors = { connections: [], nearby: [] };
+
+/** The stations in its hub and the closest ones, found in the same station file the map shows. */
 export function useNearbyStations(station: Station, stationsUrl: string | null) {
-  // Null stations are a failed load.
+  // Null neighbors are a failed load.
   const [state, setState] = useState<{
     stationId: string;
-    stations: NearbyStation[] | null;
+    neighbors: StationNeighbors | null;
   } | null>(null);
 
   useEffect(() => {
@@ -160,11 +161,14 @@ export function useNearbyStations(station: Station, stationsUrl: string | null) 
     loadStations(stationsUrl)
       .then((stations) => {
         if (!cancelled) {
-          setState({ stationId: station.id, stations: findNearbyStations(stations, station) });
+          setState({
+            stationId: station.id,
+            neighbors: findStationNeighbors(stations, station),
+          });
         }
       })
       .catch(() => {
-        if (!cancelled) setState({ stationId: station.id, stations: null });
+        if (!cancelled) setState({ stationId: station.id, neighbors: null });
       });
     return () => {
       cancelled = true;
@@ -173,7 +177,7 @@ export function useNearbyStations(station: Station, stationsUrl: string | null) 
 
   const current = state?.stationId === station.id ? state : null;
   return {
-    stations: current?.stations ?? noNearbyStations,
+    ...(current?.neighbors ?? noNeighbors),
     // A station without coordinates has no nearby stations to find.
     isLoading: !!station.geo && current === null,
   };

@@ -595,6 +595,7 @@ export function MapScreen() {
         type: properties.type as Station["type"],
         kind: properties.kind,
         importance: [1, 2, 3, 4].includes(properties.importance) ? properties.importance : 4,
+        hub: typeof properties.hub === "string" ? properties.hub : undefined,
         geo: typeof lat === "number" && typeof lng === "number" ? { lat, lng } : undefined,
       });
     },
