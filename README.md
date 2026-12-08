@@ -11,11 +11,25 @@
 - User geolocation support
 - Responsive mobile-friendly design
 
+## Mobile App
+
+Rail Radar is also coming to Android and iPhone as a native app, with offline station search,
+line diagrams, and live boards a tap away. It isn't in the stores yet:
+
+- **Android:** a closed beta is running on Google Play. Sign up at
+  [railradar24.com/app](https://www.railradar24.com/app) to join; beta testers get it for free.
+- **iPhone:** join the waitlist on the same page to hear when it's available.
+
+The public release will be a paid app (€3). The website stays free. See
+[apps/mobile](./apps/mobile) for details.
+
 ## Project Structure
 
 | Directory                        | Description                              |
 | -------------------------------- | ---------------------------------------- |
 | [apps/api](./apps/api)           | Cloudflare Workers API for train data    |
+| [apps/mobile](./apps/mobile)     | Expo app for iOS and Android (beta)      |
+| [apps/status](./apps/status)     | API and data provider status page        |
 | [apps/studio](./apps/studio)     | Admin tool for station data management   |
 | [apps/web](./apps/web)           | TanStack Start frontend and media Worker |
 | [packages/data](./packages/data) | Shared station data and TypeScript types |
@@ -37,6 +51,9 @@ pnpm --filter=api dev    # API server
 pnpm --filter=studio dev # Admin tool at localhost:3001
 ```
 
+The mobile app needs a native development build and a Mapbox token; see
+[apps/mobile](./apps/mobile/README.md#development).
+
 ## Scripts
 
 | Command                        | Description                                    |
@@ -53,7 +70,7 @@ pnpm --filter=studio dev # Admin tool at localhost:3001
 | `pnpm --filter=web deploy`     | Build and deploy the web Worker to Cloudflare  |
 | `pnpm --filter=status deploy`  | Build and deploy the status site to Cloudflare |
 
-All four apps use the Cloudflare CLI (`cf`) with typed `cloudflare.config.ts` files.
+The four Cloudflare apps (api, web, studio, and status) use the Cloudflare CLI (`cf`) with typed `cloudflare.config.ts` files.
 Run `pnpm --filter=<app> exec cf auth login` before deploying, or configure
 `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in CI. Since the `cf` 1.0 release
 candidate, builds write deployable artifacts to each app's `.cloudflare/output/v1/`.
