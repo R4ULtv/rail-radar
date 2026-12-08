@@ -2,7 +2,7 @@
   "expo": {
     "name": "Rail Radar",
     "slug": "rail-radar",
-    "version": "0.7.2",
+    "version": "0.7.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -40,11 +40,11 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.railradar24.app",
-      "buildNumber": "15"
+      "buildNumber": "16"
     },
     "android": {
       "package": "com.railradar24.app",
-      "versionCode": 15,
+      "versionCode": 16,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#6363ff"

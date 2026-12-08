@@ -6,6 +6,25 @@ the commit they were built from.
 
 ## [Unreleased]
 
+## [0.7.3] (16) – 2026-12-08
+
+### Added
+
+- Station sheets list Connections: the other stations in the same hub, such as the metro or
+  light rail stop under a main station, with the walking distance. Nearby stations no longer
+  repeat them.
+- Hannover Stadtbahn lines 1–9, 11 and 13, with their stops, tracks and the ÜSTRA logo.
+
+### Changed
+
+- Updated bundled station data, including the hubs that group connected stations.
+- Updated Expo libraries to their latest SDK 55 patch releases.
+
+### Fixed
+
+- The station sheet's pinned header and tabs no longer jump back by a few pixels while the
+  board scrolls and refreshes.
+
 ## [0.7.2] (15) – 2026-11-28
 
 ### Added
