@@ -107,7 +107,7 @@ pnpm --filter mobile bump-version --tag-current
 Then build the bundle in `android/app/build/outputs/bundle/release/`:
 
 ```sh
-npx expo prebuild -p android
+pnpm --filter=mobile expo prebuild -p android
 cd android && ./gradlew app:bundleRelease
 ```
 
