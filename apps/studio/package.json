@@ -22,14 +22,14 @@
   "dependencies": {
     "@sveltejs/kit": "^3.5.0",
     "maplibre-gl": "^6.21.0",
-    "posthog-js": "^1.457.11",
+    "posthog-js": "^1.457.12",
     "svelte": "^5.60.2",
     "vite": "^8.4.1"
   },
   "devDependencies": {
     "@cloudflare/build-output-utils": "1.0.0-rc.2",
     "@cloudflare/config": "1.0.0-rc.2",
-    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource-variable/geist": "^5.3.1",
     "@internationalized/date": "^3.12.4",
     "@lucide/svelte": "^1.88.0",
     "@repo/data": "workspace:*",

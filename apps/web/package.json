@@ -24,7 +24,7 @@
     "lucide-react": "^1.88.0",
     "mapbox-gl": "^3.36.1",
     "motion": "^14.14.0",
-    "posthog-js": "^1.457.11",
+    "posthog-js": "^1.457.12",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-map-gl": "^8.1.3",
