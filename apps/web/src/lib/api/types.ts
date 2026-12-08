@@ -61,6 +61,12 @@ export interface StationStatsResponse {
  */
 export type StationSearchResponse = Station[];
 
+/** The closest rail station with a live board, and how far it is in kilometers. */
+export type NearestStationResponse = Station & {
+  geo: { lat: number; lng: number };
+  distance: number;
+};
+
 /** A stop in a /lines.geojson?include=stops response. */
 export type LineStop = Pick<Station, "name" | "type" | "importance" | "geo"> & {
   /** Every line serving the stop, including ones outside the response. */

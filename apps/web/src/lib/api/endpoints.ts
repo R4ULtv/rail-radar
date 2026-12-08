@@ -12,6 +12,15 @@ export function stationSearch(query: string): string {
 }
 
 /**
+ * Build URL for the closest rail station with a live board
+ * @param lat - Latitude in decimal degrees
+ * @param lng - Longitude in decimal degrees
+ */
+export function nearestStation(lat: number, lng: number): string {
+  return `/stations/nearest?lat=${lat}&lng=${lng}`;
+}
+
+/**
  * Build URL for trending stations endpoint
  * @param period - Time period for trending data (default: "week")
  */

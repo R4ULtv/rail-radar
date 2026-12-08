@@ -17,8 +17,8 @@ const temporarilyUnavailable = `<div id="p_p_id_tabule_WAR_szdc_boards_web_">
 // The F5 firewall's HTTP 200 block page, as it reached the Worker in production (246 bytes).
 const wafRejected = `<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. Please consult with your administrator.<br><br>Your support ID is: 1234567890123456789<br><br><a href='javascript:history.back();'>[Go Back]</a></body></html>`;
 const outages = [
-  ["a temporary board outage", temporarilyUnavailable],
-  ["a firewall rejection", wafRejected],
+  ["a temporary board outage", temporarilyUnavailable, "Infotabule portlet unavailable"],
+  ["a firewall rejection", wafRejected, "Infotabule firewall rejection"],
 ] as const;
 const ID = "_tabule_WAR_szdc_boards_web_:tabsForm:tabview";
 // Infotabule returns this single-tab view for catalogued stations such as Třebívlice.
@@ -273,8 +273,8 @@ describe("Czech station boards", () => {
 
   it.each(outages)(
     "reports one provider failure when %s persists after retry",
-    async (_cause, html) => {
-      captureLogs();
+    async (_cause, html, expectedLogCause) => {
+      const logs = captureLogs();
       fetchMock.on(PRAGUE_BOARD, textResponse(html));
       const { response, env } = await request("/stations/CZ5457076?type=departures");
       expect(response.status).toBe(503);
@@ -282,6 +282,9 @@ describe("Czech station boards", () => {
         error: expect.stringContaining("temporarily unavailable"),
       });
       expect(fetchMock.requests).toHaveLength(2);
+      expect(logs.errors()[0]).toMatchObject({
+        error: { cause: { message: expectedLogCause } },
+      });
       expect(env.PROVIDER_ANALYTICS.writeDataPoint).toHaveBeenCalledTimes(1);
       expect(env.PROVIDER_ANALYTICS.writeDataPoint).toHaveBeenCalledWith({
         blobs: ["spravazeleznic", "live", "error", "departures", "CZ5457076", "cz"],

@@ -38,6 +38,8 @@ function nearestStations(
 
     const entry = leftGap <= rightGap ? sorted[left--]! : sorted[right++]!;
     if (entry.station.id === current.id) continue;
+    // Stations in the same hub are listed as connections instead.
+    if (current.hub && entry.station.hub === current.hub) continue;
 
     const distance = stationDistance(current, entry.station);
     // The old scan inserts equal-distance candidates before earlier catalog entries.

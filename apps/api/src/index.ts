@@ -67,7 +67,6 @@ export type AppType = typeof app;
 
 export default {
   fetch: app.fetch,
-  // Cron: one synthetic request per provider, so quiet providers still have status data.
   scheduled(_controller, env, ctx) {
     ctx.waitUntil(runProviderProbes(env));
   },

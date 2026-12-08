@@ -63,7 +63,7 @@ Provider logos and country flags load from the main website (`https://www.railra
 Every provider fetch the API makes is written to the `provider_metrics` Analytics Engine dataset as a success, error or timeout, with its duration. There are two sources:
 
 - **Visitor requests** — station boards opened on Rail Radar. Cached responses add nothing.
-- **Scheduled checks** — an hourly cron in the API requests departures at one major station per provider (`PROBE_STATIONS` in `apps/api/src/provider-probes.ts`), so quiet providers still have data.
+- **Scheduled checks** — an hourly cron requests departures at the hubs in `apps/api/src/provider-probes.ts`. Správa železnic health comes from live requests because its firewall can reject Worker traffic.
 
 ## Health rules
 

@@ -12,16 +12,16 @@
     "optimize-svgs": "node scripts/optimize-svgs.mjs"
   },
   "devDependencies": {
-    "eslint-plugin-turbo": "^2.11.13",
-    "oxfmt": "^0.80.0",
-    "oxlint": "^1.95.0",
+    "eslint-plugin-turbo": "^2.11.14",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
     "svgo": "^4.1.0",
-    "tsrs": "7.1.0-beta.tsrs4",
-    "turbo": "^2.11.13",
+    "tsrs": "7.1.0-rc.1",
+    "turbo": "^2.11.14",
     "typescript": "^7.0.2"
   },
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "pnpm@12.23.0"
+  "packageManager": "pnpm@12.27.0"
 }

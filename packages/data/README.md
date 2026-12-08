@@ -38,7 +38,10 @@ import {
 ### Subpath Import (`@repo/data/stations`)
 
 ```ts
-import { stations, stationById, stationsGeoJSON } from "@repo/data/stations";
+import { stations, stationById, stationsGeoJSON, getStationConnections } from "@repo/data/stations";
+
+// Stations in the same hub, a short walk away
+getStationConnections("IT1728"); // → [Centrale FS (Milano)]
 ```
 
 ### Subpath Import (`@repo/data/operators`)
@@ -77,6 +80,7 @@ A typed GeoJSON `FeatureCollection<Point, StationProperties>` containing all sta
 - `properties.type` — `"rail"`, `"metro"`, `"light"`, or `"freight"`
 - `properties.kind` — freight facilities can be `"marshalling"`, `"intermodal"`, or `"port"`
 - `properties.importance` — `1`–`4`
+- `properties.hub` — optional key shared by stations a passenger can walk between, such as Milano Centrale and its metro stop (`"it-milano-centrale"`). A hub has at least two stations within 1.5 km; `pnpm --filter @repo/data test` checks this
 - `geometry.coordinates` — `[lng, lat]`
 
 This is served directly by the API as the `/stations.geojson` endpoint and consumed by Mapbox GL JS.
@@ -140,6 +144,7 @@ interface Station {
   type: "rail" | "metro" | "light" | "freight";
   kind?: FreightKind;
   importance: 1 | 2 | 3 | 4;
+  hub?: string;
   geo?: { lat: number; lng: number };
 }
 ```
@@ -171,6 +176,7 @@ interface StationProperties {
   type: "rail" | "metro" | "light" | "freight";
   kind?: FreightKind;
   importance: 1 | 2 | 3 | 4;
+  hub?: string;
 }
 ```
 

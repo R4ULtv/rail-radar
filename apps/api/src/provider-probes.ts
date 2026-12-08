@@ -1,15 +1,16 @@
 import { getCountry } from "@repo/data/countries";
-import { PROVIDERS, type ProviderId } from "@repo/data/providers";
+import { PROVIDER_IDS } from "@repo/data/providers";
 import { recordProviderMetric, type ProviderMetricResult } from "./analytics";
 import type { Bindings } from "./lib/env";
 import { getScraperForStation } from "./scrapers";
 import { ScraperError } from "./scrapers/core";
 
-/**
- * The station each scheduled probe requests: a top-importance hub per provider, so every probe
- * exercises a busy board and the provider's full parser.
- */
-export const PROBE_STATIONS: Record<ProviderId, string> = {
+// Infotabule intermittently blocks Worker egress. Monitor it through live board requests.
+const scheduledProviders = PROVIDER_IDS.filter((id) => id !== "spravazeleznic");
+type ScheduledProvider = (typeof scheduledProviders)[number];
+
+/** Each scheduled probe exercises a busy board and the provider's full parser. */
+export const PROBE_STATIONS: Record<ScheduledProvider, string> = {
   rfi: "IT2416", // Roma Termini
   "opendata-ch": "CH03000", // Zürich HB
   irail: "BE14001", // Brussel-Zuid/Bruxelles-Midi
@@ -25,13 +26,12 @@ export const PROBE_STATIONS: Record<ProviderId, string> = {
   sncf: "FR271007", // Paris Gare du Nord
   mobiliteit: "LU200405060", // Luxembourg, Gare Centrale
   mav: "HU5510017", // Budapest-Keleti
-  spravazeleznic: "CZ5457076", // Praha hlavní nádraží
 };
 
 /** Fetch the provider's hub departures and record the outcome as a synthetic observation. */
 export async function probeProvider(
   env: Bindings,
-  provider: ProviderId,
+  provider: ScheduledProvider,
 ): Promise<ProviderMetricResult> {
   const stationId = PROBE_STATIONS[provider];
   const country = getCountry(stationId) ?? "";
@@ -71,12 +71,11 @@ export async function probeProvider(
   }
 }
 
-/** Scheduled entry point: one departures request per provider, all in parallel. */
 export async function runProviderProbes(env: Bindings) {
-  const outcomes = await Promise.all(PROVIDERS.map((provider) => probeProvider(env, provider.id)));
-  const results = Object.fromEntries(
-    PROVIDERS.map((provider, i) => [provider.id, outcomes[i]]),
-  ) as Record<ProviderId, ProviderMetricResult>;
+  const outcomes = await Promise.all(
+    scheduledProviders.map(async (id) => [id, await probeProvider(env, id)] as const),
+  );
+  const results = Object.fromEntries(outcomes);
   console.log(JSON.stringify({ message: "Provider probes completed", results }));
   return results;
 }

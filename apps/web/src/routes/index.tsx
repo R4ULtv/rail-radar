@@ -13,6 +13,7 @@ type MapSearch = {
   zoom?: number;
   station?: string;
   q?: string;
+  nearby?: boolean;
 };
 
 function numberSearch(value: unknown): number | undefined {
@@ -32,6 +33,7 @@ export const Route = createFileRoute("/")({
     zoom: numberSearch(search.zoom),
     station: stringSearch(search.station),
     q: stringSearch(search.q),
+    nearby: search.nearby === true || search.nearby === "true" || undefined,
   }),
   head: () => metadataToHead(metadata),
   component: Home,

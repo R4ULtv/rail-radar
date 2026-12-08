@@ -14,8 +14,7 @@
     "./providers": "./src/providers.ts",
     "./status": "./src/status.ts",
     "./stations": "./src/stations.ts",
-    "./transfers": "./src/transfers.ts",
-    "./transfers.json": "./src/transfers.json",
+    "./stations.geojson": "./src/stations.geojson",
     "./types": "./src/types.ts"
   },
   "scripts": {

@@ -7,6 +7,8 @@ export type HomeSearch = {
   zoom?: number;
   station?: string;
   q?: string;
+  /** Open the closest live station once the visitor's location is known (QR codes link here). */
+  nearby?: boolean;
 };
 
 export function useHomeSearch() {
@@ -14,7 +16,10 @@ export function useHomeSearch() {
   const navigate = useNavigate({ from: "/" });
 
   const setSearch = useCallback(
-    (updates: Partial<Record<keyof HomeSearch, string | number | null>>, replace = true) =>
+    (
+      updates: Partial<Record<keyof HomeSearch, string | number | boolean | null>>,
+      replace = true,
+    ) =>
       navigate({
         replace,
         resetScroll: false,
