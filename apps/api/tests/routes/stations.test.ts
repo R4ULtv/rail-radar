@@ -382,6 +382,19 @@ describe("GET /stations/:id/stats", () => {
     });
   });
 
+  it.each(["period=year", "period=", "period=week&period=day"])(
+    "preserves the period validation error for %s",
+    async (query) => {
+      const { response } = await request(`/stations/CH03000/stats?${query}`);
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: "Invalid period. Must be one of: hour, day, week, month",
+      });
+      expect(fetchMock.fetch).not.toHaveBeenCalled();
+    },
+  );
+
   it("reports no comparison without visits", async () => {
     statsRows([], []);
 

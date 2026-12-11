@@ -1,14 +1,14 @@
 import { COUNTRY_CODES, type CountryCode } from "@repo/data/countries";
 import { validator } from "hono/validator";
 
-import { VALID_PERIODS, type Period } from "../constants";
+import { INVALID_PERIOD_MESSAGE, VALID_PERIODS, type Period } from "../constants";
 import { jsonError } from "./http";
 
 export const periodValidator = validator("query", (value, c) => {
   const period = value.period;
 
   if (period !== undefined && !VALID_PERIODS.includes(period as Period)) {
-    return jsonError(c, `Invalid period. Must be one of: ${VALID_PERIODS.join(", ")}`, 400);
+    return jsonError(c, INVALID_PERIOD_MESSAGE, 400);
   }
 
   return { period: (period as Period) ?? "day" };

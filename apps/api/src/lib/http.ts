@@ -1,12 +1,16 @@
 import type { Context, TypedResponse } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 
-export function jsonError(
+export function jsonError<S extends ContentfulStatusCode>(
   c: Context,
   error: string,
-  status: ContentfulStatusCode,
-): Response & TypedResponse<{ error: string }, ContentfulStatusCode, "json"> {
+  status: S,
+): Response & TypedResponse<{ error: string }, S, "json"> {
   return c.json({ error }, status);
+}
+
+export function stationNotFound(c: Context) {
+  return jsonError(c, "Station not found. Please try searching for another station.", 404);
 }
 
 export function parseFilterList(value: string | undefined): string[] {

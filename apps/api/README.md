@@ -7,6 +7,12 @@ Cloudflare Workers API that provides real-time European train data from official
 - [Hono](https://hono.dev/) - Lightweight web framework
 - [Cloudflare Workers](https://workers.cloudflare.com/) - Serverless deployment
 
+## OpenAPI
+
+Open `/docs` on the API host to explore the station visit statistics endpoint in Swagger UI.
+Try `GET /stations/CH03000/stats?period=week` or download the OpenAPI 3.1 document from
+`/openapi.json`. This pilot covers one route. The endpoint directory below lists the rest of the API.
+
 ## Endpoints
 
 | Method | Path                          | Description                                                                                                                                                 |

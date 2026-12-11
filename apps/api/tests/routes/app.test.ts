@@ -15,6 +15,54 @@ describe("GET /", () => {
   });
 });
 
+describe("API documentation", () => {
+  it("publishes the station stats contract at its mounted path", async () => {
+    const { response } = await request("/openapi.json");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      openapi: "3.1.0",
+      paths: {
+        "/stations/{id}/stats": {
+          get: {
+            parameters: expect.arrayContaining([
+              expect.objectContaining({ name: "id", in: "path", required: true }),
+              expect.objectContaining({
+                name: "period",
+                in: "query",
+                required: false,
+                schema: expect.objectContaining({
+                  default: "day",
+                  enum: ["hour", "day", "week", "month"],
+                }),
+              }),
+            ]),
+            responses: {
+              200: {
+                content: {
+                  "application/json": { schema: { $ref: "#/components/schemas/StationStats" } },
+                },
+              },
+              400: expect.any(Object),
+              404: expect.any(Object),
+              429: { headers: { "Retry-After": expect.any(Object) } },
+              500: expect.any(Object),
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it("serves Swagger UI configured for the local specification", async () => {
+    const { response } = await request("/docs");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("text/html");
+    expect(await response.text()).toContain('url: "/openapi.json"');
+  });
+});
+
 describe("GET /robots.txt", () => {
   it("disallows all crawlers", async () => {
     const { response } = await request("/robots.txt");

@@ -6,6 +6,8 @@ const countries = COUNTRY_CODES.join("|");
 
 const API_ENDPOINTS = {
   "GET /": "API structure and documentation",
+  "GET /docs": "Interactive API documentation for station visit statistics",
+  "GET /openapi.json": "OpenAPI specification for station visit statistics",
   "GET /operators":
     "List train operators (optional: ?q=search&country=it|international&origin=international&type=passenger&serviceType=high-speed)",
   "GET /operators/:slug": "Get a train operator by slug",

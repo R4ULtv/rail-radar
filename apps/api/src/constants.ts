@@ -15,6 +15,7 @@ export const STATION_SEARCH_LIMIT = 20;
 export const TRENDING_LIMIT = 5;
 
 export const VALID_PERIODS = ["hour", "day", "week", "month"] as const;
+export const INVALID_PERIOD_MESSAGE = `Invalid period. Must be one of: ${VALID_PERIODS.join(", ")}`;
 export type Period = (typeof VALID_PERIODS)[number];
 
 export const PERIOD_INTERVALS = {

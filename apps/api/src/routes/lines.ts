@@ -7,7 +7,7 @@ import type { Line } from "@repo/data/types";
 
 import { CACHE_TTL } from "../constants";
 import { factory, type Env } from "../lib/env";
-import { jsonError, parseFilterList } from "../lib/http";
+import { jsonError, parseFilterList, stationNotFound } from "../lib/http";
 import {
   filterLines,
   getLineStops,
@@ -71,10 +71,6 @@ async function linesGeoJson(c: Context<Env>, source: readonly Line[], withStops 
   const body = await lineFeatureCollectionJson(c.env.ASSETS, result.selected, result.stops);
 
   return c.body(body, 200, { "Content-Type": "application/geo+json" });
-}
-
-function stationNotFound(c: Context<Env>) {
-  return jsonError(c, "Station not found. Please try searching for another station.", 404);
 }
 
 // Each route checks the cache before the rate limit: cached responses are free, and only

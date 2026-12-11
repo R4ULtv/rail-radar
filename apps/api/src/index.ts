@@ -1,6 +1,8 @@
+import { swaggerUI } from "@hono/swagger-ui";
+import { OpenAPIHono } from "@hono/zod-openapi";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
-import { factory, type Bindings } from "./lib/env";
+import type { Bindings, Env } from "./lib/env";
 import { logRequestError } from "./lib/error-logging";
 import { jsonError } from "./lib/http";
 import { runProviderProbes } from "./provider-probes";
@@ -9,12 +11,13 @@ import { linesGeoJsonRoutes, linesRoutes, stationLinesRoutes } from "./routes/li
 import { mapRoutes } from "./routes/map";
 import { operatorsRoutes } from "./routes/operators";
 import { rootRoutes } from "./routes/root";
+import { stationStatsRoutes } from "./routes/station-stats";
 import { stationsGeoJsonRoutes } from "./routes/stations-geojson";
 import { stationsRoutes } from "./routes/stations";
 import { statusRoutes } from "./routes/status";
 
 export function createApp() {
-  const app = factory.createApp();
+  const app = new OpenAPIHono<Env>();
 
   app.onError((err, c) => {
     logRequestError(c, err, "Unhandled API error", { status: 500 });
@@ -56,9 +59,20 @@ export function createApp() {
     .route("/map", mapRoutes)
     .route("/stations.geojson", stationsGeoJsonRoutes)
     .route("/stations", stationsRoutes)
+    .route("/stations", stationStatsRoutes)
     .route("/stations", stationLinesRoutes)
     .route("/analytics", analyticsRoutes)
-    .route("/status", statusRoutes);
+    .route("/status", statusRoutes)
+    .doc31("/openapi.json", {
+      openapi: "3.1.0",
+      info: {
+        title: "Rail Radar API",
+        version: "1.0.0",
+        description:
+          "This specification currently covers station visit statistics. See GET / for the endpoint directory.",
+      },
+    })
+    .get("/docs", swaggerUI({ url: "/openapi.json", version: "5.36.0" }));
 }
 
 export const app = createApp();

@@ -6,16 +6,14 @@ import { stationById, stations } from "@repo/data/stations";
 import {
   getTrendingStations,
   getProviderByStationId,
-  getStationStats,
   recordProviderMetric,
   recordStationVisit,
 } from "../analytics";
 import { CACHE_TTL, STATION_SEARCH_LIMIT, type Period, TRENDING_LIMIT } from "../constants";
 import { factory } from "../lib/env";
 import { logRequestError } from "../lib/error-logging";
-import { jsonError } from "../lib/http";
+import { jsonError, stationNotFound } from "../lib/http";
 import { findNearestLiveStation, NEAREST_STATION_MAX_KM } from "../lib/nearest-station";
-import { STATION_STATS_CACHE_CONTROL } from "../lib/top-station-cache";
 import { countryParamValidator, periodValidator, trainTypeValidator } from "../lib/validators";
 import { rateLimit, stationRateLimit } from "../middleware/rate-limit";
 import { stationSearchCache } from "../middleware/station-search-cache";
@@ -23,10 +21,6 @@ import { createStationSearch } from "../search";
 import { getScraperForStation, ScraperError } from "../scrapers";
 
 let searchStations: ReturnType<typeof createStationSearch> | undefined;
-
-function stationNotFound(c: Parameters<typeof jsonError>[0]) {
-  return jsonError(c, "Station not found. Please try searching for another station.", 404);
-}
 
 function getSearchResults(query: string | undefined) {
   searchStations ??= createStationSearch(stations);
@@ -151,56 +145,6 @@ export const stationsRoutes = factory
         );
       } catch (error) {
         logRequestError(c, error, "Country trending stations query failed", { country, period });
-        return jsonError(c, "Unable to fetch analytics data. Please try again later.", 500);
-      }
-    },
-  )
-  .get(
-    "/:id/stats",
-    rateLimit,
-    cache({
-      cacheName: "analytics-cache",
-      cacheControl: STATION_STATS_CACHE_CONTROL,
-    }),
-    periodValidator,
-    async (c) => {
-      const id = c.req.param("id");
-      const station = stationById.get(id);
-
-      if (!station) {
-        return stationNotFound(c);
-      }
-
-      const { period } = c.req.valid("query");
-
-      try {
-        const { station: stationStats, topStation } = await getStationStats(
-          c.env.CLOUDFLARE_ACCOUNT_ID,
-          c.env.CLOUDFLARE_API_TOKEN,
-          id,
-          period,
-        );
-
-        const isTopStation =
-          stationStats && topStation ? stationStats.stationId === topStation.stationId : false;
-
-        const percentage =
-          stationStats && topStation && topStation.uniqueVisitors > 0
-            ? Math.round((stationStats.uniqueVisitors / topStation.uniqueVisitors) * 10000) / 100
-            : null;
-
-        return c.json({
-          timestamp: new Date().toISOString(),
-          period,
-          station: stationStats,
-          topStation,
-          comparison: {
-            percentage,
-            isTopStation,
-          },
-        });
-      } catch (error) {
-        logRequestError(c, error, "Station statistics query failed", { stationId: id, period });
         return jsonError(c, "Unable to fetch analytics data. Please try again later.", 500);
       }
     },
