@@ -20,18 +20,18 @@
     "test": "node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
-    "@sveltejs/kit": "^3.5.0",
+    "@sveltejs/kit": "^3.5.2",
     "maplibre-gl": "^6.21.0",
-    "posthog-js": "^1.457.12",
+    "posthog-js": "^1.458.3",
     "svelte": "^5.60.2",
-    "vite": "^8.4.1"
+    "vite": "^8.4.2"
   },
   "devDependencies": {
     "@cloudflare/build-output-utils": "1.0.0-rc.2",
     "@cloudflare/config": "1.0.0-rc.2",
     "@fontsource-variable/geist": "^5.3.1",
     "@internationalized/date": "^3.12.4",
-    "@lucide/svelte": "^1.88.0",
+    "@lucide/svelte": "^1.89.0",
     "@repo/data": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@sveltejs/adapter-static": "^4.0.1",
@@ -39,7 +39,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.20.7",
     "bits-ui": "^2.24.0",
-    "cf": "1.0.0-rc.7",
+    "cf": "1.0.0",
     "cn": "^0.5.2",
     "shadcn-svelte": "^1.8.2",
     "svelte-check": "^4.7.9",
