@@ -15,6 +15,12 @@ import {
   type FetchMock,
 } from "../helpers";
 
+// Unmatched requests would fail inside the EU egress object, outside this test's reach.
+vi.mock("../../src/czech-egress", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/czech-egress")>()),
+  czechFetch: () => (url: string, init: RequestInit) => fetch(url, init),
+}));
+
 let fetchMock: FetchMock;
 beforeEach(() => {
   fetchMock = mockFetch();
@@ -27,7 +33,7 @@ const bindings = (env: ReturnType<typeof createEnv>) => env as unknown as Bindin
 const written = (env: ReturnType<typeof createEnv>) =>
   (env.PROVIDER_ANALYTICS as AnalyticsMock).writeDataPoint.mock.calls.map(([point]) => point);
 
-const expectedProviders = PROVIDER_IDS.filter((id) => id !== "spravazeleznic");
+const expectedProviders = PROVIDER_IDS;
 
 describe("probe stations", () => {
   it.each(expectedProviders)(
@@ -82,13 +88,12 @@ describe("probeProvider", () => {
 });
 
 describe("scheduled probes", () => {
-  it("skips Infotabule and records every other provider once, even when all fail", async () => {
+  it("records every provider once, even when all fail", async () => {
     captureLogs();
     vi.spyOn(console, "log").mockImplementation(() => {});
     // No upstream is mocked, so every scraper fails; each must still be recorded.
     const env = createEnv();
     const results = await runProviderProbes(bindings(env));
-    expect(fetchMock.requests.some(({ url }) => url.includes("spravazeleznic.cz"))).toBe(false);
     expect(Object.keys(results)).toEqual(expectedProviders);
     expect(Object.values(results).every((result) => result === "error")).toBe(true);
     const points = written(env);

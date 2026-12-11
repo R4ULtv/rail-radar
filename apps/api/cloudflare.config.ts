@@ -1,4 +1,4 @@
-import { bindings, defineConfig, triggers } from "cf/config";
+import { bindings, defineConfig, exports, triggers } from "cf/config";
 
 export default defineConfig({
   worker: {
@@ -23,6 +23,10 @@ export default defineConfig({
       runWorkerFirst: true,
     },
     domains: ["api.railradar24.com"],
+    exports: {
+      // Fetches Czech boards from the EU, where Správa železnic accepts requests.
+      CzechEgress: exports.durableObject({ storage: "sqlite" }),
+    },
     triggers: [
       // Check the providers scheduled in src/provider-probes.ts once an hour.
       triggers.scheduled({ schedule: "0 * * * *" }),

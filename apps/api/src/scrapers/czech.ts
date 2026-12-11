@@ -1,18 +1,20 @@
 import type { Train } from "@repo/data";
 
 import { FETCH_TIMEOUT_MS } from "../constants";
+import { INFOTABULE_ORIGIN, czechFetch } from "../czech-egress";
 import { ScraperError, type ScrapeResult } from "./core";
 import { fetchTextWithTimeout } from "./fetch";
 
 // Správa železnic's public station boards (Infotabule), keyed by the seven-digit CIS code.
-const BOARD_URL = "https://www.spravazeleznic.cz/cestujici/infotabule";
+const BOARD_URL = `${INFOTABULE_ORIGIN}/cestujici/infotabule`;
 // The page renders without its board when the request carries no User-Agent.
 const HEADERS = { "User-Agent": "RailRadar/1.0 (+https://railradar24.com)" };
 /** Shown by Infotabule for a known station that has no electronic passenger information. */
 const NO_BOARD = "nejsou v této stanici k dispozici";
 /**
- * The site's F5 web application firewall intermittently answers Cloudflare egress with this
- * 246-byte block page, served as HTTP 200, instead of the board.
+ * The site's F5 web application firewall answers requests from outside the EU with this 246-byte
+ * block page, served as HTTP 200, instead of the board. Requests therefore go through the EU
+ * egress object in ../czech-egress.ts; an occasional rejection there is retried once.
  */
 const WAF_REJECTED = "The requested URL was rejected";
 
@@ -207,6 +209,7 @@ export async function scrapeCzechTrains(
   if (!code) throw new ScraperError("Unknown Czech station ID.", 404);
 
   const url = `${BOARD_URL}?station=${code}`;
+  const fetchFn = czechFetch();
   let fetchMs = 0;
   async function fetchBoard(retry = false) {
     const response = await fetchTextWithTimeout(
@@ -214,6 +217,7 @@ export async function scrapeCzechTrains(
       "Czech",
       { headers: HEADERS, ...(retry && { cache: "no-store" }) },
       Math.max(1, FETCH_TIMEOUT_MS - fetchMs),
+      fetchFn,
     );
     fetchMs += response.fetchMs;
     return parseBoard(response.text, type);

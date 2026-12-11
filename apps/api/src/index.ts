@@ -110,6 +110,8 @@ export function createApp() {
 
 export const app = createApp();
 
+export { CzechEgress } from "./czech-egress";
+
 export type AppType = typeof app;
 
 export default {

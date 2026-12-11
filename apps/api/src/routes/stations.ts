@@ -16,9 +16,11 @@ import {
   type Period,
   TRENDING_LIMIT,
 } from "../constants";
-import { logRequestError } from "../lib/error-logging";
+import { isCrawler } from "../lib/crawlers";
+import { logRequestError, logRequestWarning } from "../lib/error-logging";
 import { jsonError, stationNotFound } from "../lib/http";
 import { findNearestLiveStation, NEAREST_STATION_MAX_KM } from "../lib/nearest-station";
+import { isTransientStatus, readStaleBoard, storeStaleBoard } from "../lib/stale-boards";
 import {
   createApiRouter,
   jsonResponse,
@@ -39,8 +41,10 @@ import {
   trainBoard,
   trending,
 } from "../schemas/stations";
-import { getScraperForStation, ScraperError } from "../scrapers";
+import { getScraperForStation, ScraperError, type ScraperErrorStatus } from "../scrapers";
 import { createStationSearch } from "../search";
+
+type TrainBoard = z.infer<typeof trainBoard>;
 
 let searchStations: ReturnType<typeof createStationSearch> | undefined;
 
@@ -280,7 +284,8 @@ export const stationsRoutes = createApiRouter()
         stationRateLimit,
         async (c, next) => {
           await next();
-          if (c.res.status !== 200) return;
+          // Crawlers rendering station pages are not visitors.
+          if (c.res.status !== 200 || isCrawler(c.req.header("User-Agent"))) return;
 
           // A cache hit skips the validators, but only valid URLs are ever cached.
           const { type } = boardQuery.parse(c.req.query());
@@ -332,77 +337,79 @@ export const stationsRoutes = createApiRouter()
         return jsonError(c, "Unsupported station region.", 400);
       }
 
+      // Crawlers (Meta's webindexer alone sent over half of all board requests) render station
+      // pages without a user. They get a cached board but never spend provider quota.
+      if (isCrawler(c.req.header("User-Agent"))) {
+        const stale = await readStaleBoard<TrainBoard>(id, type);
+        // Keep this older board out of the shared cache that serves people.
+        if (stale) return c.json(stale, 200, { "Cache-Control": "no-store" });
+        return jsonError(c, "Live train data is not loaded for crawlers.", 503);
+      }
+
+      const recordMetric = (
+        result: "success" | "error" | "timeout",
+        statusCode: number,
+        fetchMs: number | null = null,
+      ) => {
+        if (!provider) return;
+        c.executionCtx.waitUntil(
+          recordProviderMetric(c.env.PROVIDER_ANALYTICS, {
+            provider,
+            source: "live",
+            result,
+            requestType: type,
+            stationId: station.id,
+            country,
+            fetchMs,
+            statusCode,
+          }),
+        );
+      };
+
+      let status: ScraperErrorStatus;
+      let message: string;
       try {
         const { trains, info, timing } = await scraper(id, type, c.env);
+        recordMetric("success", 200, timing.fetchMs);
 
-        if (provider) {
-          c.executionCtx.waitUntil(
-            recordProviderMetric(c.env.PROVIDER_ANALYTICS, {
-              provider,
-              source: "live",
-              result: "success",
-              requestType: type,
-              stationId: station.id,
-              country,
-              fetchMs: timing.fetchMs,
-              statusCode: 200,
-            }),
-          );
-        }
-
-        return c.json(
-          {
-            id: station.id,
-            name: station.name,
-            geo: station.geo,
-            timestamp: new Date().toISOString(),
-            info,
-            trains,
-          },
-          200,
-        );
+        const board: TrainBoard = {
+          id: station.id,
+          name: station.name,
+          geo: station.geo,
+          timestamp: new Date().toISOString(),
+          info,
+          trains,
+        };
+        c.executionCtx.waitUntil(storeStaleBoard(id, type, board));
+        return c.json(board, 200);
       } catch (error) {
-        logRequestError(c, error, "Station train data request failed", {
-          stationId: station.id,
-          provider,
-          country,
-          requestType: type,
-        });
+        const scraperError = error instanceof ScraperError ? error : null;
+        status = scraperError?.statusCode ?? 500;
+        message =
+          scraperError?.message ?? "Unable to load train data. Please try again in a moment.";
+        const details = { stationId: station.id, provider, country, requestType: type };
 
-        if (error instanceof ScraperError) {
-          if (provider) {
-            c.executionCtx.waitUntil(
-              recordProviderMetric(c.env.PROVIDER_ANALYTICS, {
-                provider,
-                source: "live",
-                result: error.statusCode === 504 ? "timeout" : "error",
-                requestType: type,
-                stationId: station.id,
-                country,
-                fetchMs: error.timing?.fetchMs ?? null,
-                statusCode: error.statusCode,
-              }),
-            );
-          }
-
-          return jsonError(c, error.message, error.statusCode);
-        }
-
-        if (provider) {
-          c.executionCtx.waitUntil(
-            recordProviderMetric(c.env.PROVIDER_ANALYTICS, {
-              provider,
-              source: "live",
-              result: "error",
-              requestType: type,
-              stationId: station.id,
-              country,
-              statusCode: 500,
-            }),
+        const upstreamStatus = scraperError?.upstream?.status;
+        if (status === 404 && scraperError && (!upstreamStatus || upstreamStatus < 400)) {
+          // A station we list but the provider has no board for: either we have no mapping, or
+          // the provider answered without it. That is a gap in our data, not a provider failure.
+          logRequestWarning(c, error, "Station has no provider board", details);
+        } else {
+          logRequestError(c, error, "Station train data request failed", details);
+          recordMetric(
+            status === 504 ? "timeout" : "error",
+            status,
+            scraperError?.timing?.fetchMs ?? null,
           );
         }
-
-        return jsonError(c, "Unable to load train data. Please try again in a moment.", 500);
       }
+
+      // During an outage a board from the last few minutes beats an error. Its timestamp shows
+      // its age, and the failure is still recorded above.
+      if (isTransientStatus(status)) {
+        const stale = await readStaleBoard<TrainBoard>(id, type);
+        if (stale) return c.json(stale, 200);
+      }
+      return jsonError(c, message, status);
     },
   );

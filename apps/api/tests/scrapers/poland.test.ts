@@ -708,7 +708,7 @@ describe("scrapePolandTrains", () => {
       expect(operationRequests()).toHaveLength(2);
     });
 
-    it("retries rate limiting twice before giving up with the upstream status", async () => {
+    it("does not retry rate limiting, which would spend more of the key's quota", async () => {
       fetchMock.on(OPERATIONS, jsonResponse({}, { status: 429 }));
 
       const error = await scrape(STATION_ID, "departures", ENV).catch((error: unknown) => error);
@@ -719,7 +719,7 @@ describe("scrapePolandTrains", () => {
         message: expect.stringContaining("Polish"),
         upstream: { host: "pdp-api.plk-sa.pl", path: "/api/v1/operations", status: 429 },
       });
-      expect(operationRequests()).toHaveLength(3);
+      expect(operationRequests()).toHaveLength(1);
     });
 
     it.each([400, 401, 404, 501])("does not retry HTTP %i", async (status) => {
@@ -741,25 +741,6 @@ describe("scrapePolandTrains", () => {
 
       expect(error).toMatchObject({ statusCode: 502, message: expect.stringContaining("Polish") });
       expect(fetchMock.fetch).toHaveBeenCalledTimes(3);
-    });
-
-    it("keeps at most two upstream requests in flight", async () => {
-      let active = 0;
-      let peak = 0;
-      const respond = (body: unknown) => async () => {
-        active++;
-        peak = Math.max(peak, active);
-        await new Promise((resolve) => setTimeout(resolve, 15));
-        active--;
-        return jsonResponse(body);
-      };
-      fetchMock.on(OPERATIONS, respond(operationsBody([])));
-      fetchMock.on(SCHEDULES, respond(schedulesBody()));
-
-      await Promise.all(["PL1", "PL2", "PL3", "PL4"].map((id) => scrape(id, "departures", ENV)));
-
-      expect(peak).toBe(2);
-      expect(fetchMock.requests).toHaveLength(8);
     });
   });
 
@@ -784,16 +765,26 @@ describe("scrapePolandTrains", () => {
       expect(scheduleRequests()).toHaveLength(2);
     });
 
-    it("shares one upstream fetch between concurrent requests", async () => {
+    it("shares the cache between isolates through the Cache API", async () => {
       serve([operation()]);
 
-      await Promise.all([
-        scrape(STATION_ID, "departures", ENV),
-        scrape(STATION_ID, "arrivals", ENV),
-        scrape(STATION_ID, "departures", ENV),
-      ]);
+      await scrape(STATION_ID, "departures", ENV);
+      vi.resetModules();
+      ({ scrapePolandTrains: scrape } = await import("../../src/scrapers/poland"));
+      await scrape(STATION_ID, "arrivals", ENV);
 
       expect(fetchMock.requests).toHaveLength(2);
+    });
+
+    it("serves concurrent requests without sharing promises between them", async () => {
+      serve([operation()]);
+
+      const results = await Promise.all([
+        scrape(STATION_ID, "departures", ENV),
+        scrape(STATION_ID, "arrivals", ENV),
+      ]);
+
+      expect(results.map(({ trains }) => trains.length)).toEqual([1, 1]);
     });
 
     it("refetches operations after 15 seconds but keeps the cached schedules", async () => {
