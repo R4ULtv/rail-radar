@@ -162,6 +162,30 @@ describe("global middleware", () => {
     expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
 
+  it("answers CORS for the current origin when the response comes from cache", async () => {
+    const corsFor = async (origin?: string) => {
+      const { response } = await request("/operators", {
+        headers: origin ? { Origin: origin } : {},
+      });
+      return {
+        allowOrigin: response.headers.get("Access-Control-Allow-Origin"),
+        vary: response.headers.get("Vary"),
+      };
+    };
+
+    // The first request stores the response; the others are served from the cache.
+    expect(await corsFor("https://www.railradar24.com")).toEqual({
+      allowOrigin: "https://www.railradar24.com",
+      vary: "Origin",
+    });
+    expect(await corsFor("https://preview.railradar24.com")).toEqual({
+      allowOrigin: "https://preview.railradar24.com",
+      vary: "Origin",
+    });
+    expect(await corsFor("https://evil.example")).toEqual({ allowOrigin: null, vary: "Origin" });
+    expect(await corsFor()).toEqual({ allowOrigin: null, vary: "Origin" });
+  });
+
   it("answers CORS preflight requests", async () => {
     const { response } = await request("/stations/search", {
       method: "OPTIONS",
