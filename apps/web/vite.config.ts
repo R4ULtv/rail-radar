@@ -1,7 +1,8 @@
 import { defineConfig, loadEnv } from "vite";
 import type { Plugin } from "vite";
 import type { StationFeatureCollection } from "../../packages/data/src/types.ts";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { availableParallelism } from "node:os";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -95,6 +96,31 @@ const nearbyStationsPlugin: Plugin = {
   },
 };
 
+// Set by cf for Preview builds (`cf build` from a Preview, or the Workers Builds Preview command).
+const isPreviewBuild = process.env.CLOUDFLARE_PREVIEW_BUILD === "true";
+
+/**
+ * Keeps Previews (preview.railradar24.com and every branch subdomain) out of search indexes.
+ * Prerendered pages are static assets that never reach the Worker, so the header goes into the
+ * built `_headers` file. Worker responses get it from the request middleware in `src/start.ts`.
+ */
+const previewNoindexPlugin: Plugin = {
+  name: "rail-radar-preview-noindex",
+  apply: () => isPreviewBuild,
+  writeBundle: {
+    order: "post",
+    handler(options) {
+      if (this.environment.name !== "client" || !options.dir) return;
+      const headersFile = join(options.dir, "_headers");
+      const headers = readFileSync(headersFile, "utf8");
+      if (!headers.startsWith("/*\n")) {
+        throw new Error("public/_headers must start with the /* rule to add X-Robots-Tag.");
+      }
+      writeFileSync(headersFile, headers.replace("/*\n", "/*\n  X-Robots-Tag: noindex\n"));
+    },
+  },
+};
+
 /** Meters a simplified track may stray from the surveyed one. */
 const LINE_TRACK_TOLERANCE = 1;
 const METERS_PER_DEGREE = 111_320;
@@ -143,6 +169,7 @@ export default defineConfig(({ command, mode }) => {
       port: 3000,
     },
     envPrefix: "VITE_",
+    define: { __PREVIEW_BUILD__: JSON.stringify(isPreviewBuild) },
     resolve: {
       alias: [{ find: /^mapbox-gl$/, replacement: "mapbox-gl/esm" }],
       tsconfigPaths: true,
@@ -167,6 +194,7 @@ export default defineConfig(({ command, mode }) => {
       geojsonPlugin,
       nearbyStationsPlugin,
       lineTrackPlugin,
+      previewNoindexPlugin,
       tailwindcss(),
       tanstackStart({
         pages: prerenderPages,

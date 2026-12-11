@@ -8,6 +8,7 @@ const securityHeaders = createMiddleware().server(async ({ next }) => {
     response.headers.set("X-Content-Type-Options", "nosniff");
     response.headers.set("X-Frame-Options", "DENY");
     response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    if (__PREVIEW_BUILD__) response.headers.set("X-Robots-Tag", "noindex");
   }
 
   return result;
