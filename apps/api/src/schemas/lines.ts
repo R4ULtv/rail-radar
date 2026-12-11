@@ -1,35 +1,63 @@
 import { z } from "@hono/zod-openapi";
-import { COUNTRY_CODES } from "@repo/data/countries";
-import { parseLineFilters } from "../lib/line-data";
-import { csvParameter, queryString } from "../lib/openapi";
-import { geo, position, stationProperties } from "./stations";
+import { lineById } from "@repo/data/lines";
+import { operators } from "@repo/data/operators";
+import type { Line, Weekday } from "@repo/data/types";
+import { csvList, queryParams } from "../lib/openapi";
+import { country, geo, position, stationProperties } from "./stations";
 
-export const lineQuery = z
-  .object({
-    id: queryString.openapi(csvParameter("Line IDs")),
-    q: queryString.describe("Search line IDs, names and route codes"),
-    country: queryString.openapi(csvParameter("Countries", COUNTRY_CODES)),
-    type: queryString.openapi(csvParameter("Line types", ["metro", "light"])),
-    operator: queryString.openapi(csvParameter("Operator slugs")),
-    include: queryString.openapi(
-      csvParameter("Include stop details and connecting lines", ["stops"]),
+const LINE_TYPES = ["metro", "light"] as const satisfies readonly Line["type"][];
+// Slugs only: an enum of every operator would bloat the document; GET /operators lists them.
+const operatorSlugs = new Set(operators.map((operator) => operator.slug));
+
+export const lineQuery = queryParams(
+  z.object({
+    id: csvList(
+      z
+        .string()
+        .refine((id) => lineById.has(id), "Invalid id. Must be known line IDs; see GET /lines."),
+      "Line IDs",
     ),
-  })
-  .transform((query, ctx) => {
-    const result = parseLineFilters((name) => query[name]);
-    if (result.error === null) return result.filters;
-    ctx.addIssue({ code: "custom", message: result.error });
-    return z.NEVER;
-  });
+    q: z.string().optional().describe("Search line IDs, names and route codes"),
+    country: csvList(country, "Countries"),
+    type: csvList(
+      z.enum(LINE_TYPES, { error: `Invalid type. Must be one of: ${LINE_TYPES.join(", ")}` }),
+      "Line types",
+    ),
+    operator: csvList(
+      z
+        .string()
+        .refine(
+          (slug) => operatorSlugs.has(slug),
+          "Invalid operator. Must be a known operator slug; see GET /operators.",
+        ),
+      "Operator slugs",
+    ),
+    include: csvList(
+      z.enum(["stops"], { error: "Invalid include. Must be one of: stops" }),
+      "Include stop details and connecting lines",
+    ),
+  }),
+);
+export type LineFilters = z.output<typeof lineQuery>;
+
+const weekday = z.enum([
+  "mon",
+  "tue",
+  "wed",
+  "thu",
+  "fri",
+  "sat",
+  "sun",
+] as const satisfies readonly Weekday[]);
 
 const summary = z.object({
   id: z.string(),
   code: z.string().nullable(),
   name: z.string(),
-  type: z.enum(["metro", "light"]),
+  type: z.enum(LINE_TYPES),
   color: z.string().nullable(),
 });
-const line = summary
+export const line = summary
   .extend({
     description: z.string().optional(),
     operator: z.string().nullable(),
@@ -37,7 +65,9 @@ const line = summary
     service: z
       .array(
         z.object({
-          days: z.string().describe("Day or day range, e.g. mon-fri"),
+          days: z
+            .union([weekday, z.templateLiteral([weekday, "-", weekday])])
+            .describe("Day or day range, e.g. mon-fri"),
           from: z.string().nullable(),
           to: z.string().nullable(),
           every: z.tuple([z.number(), z.number()]).openapi({

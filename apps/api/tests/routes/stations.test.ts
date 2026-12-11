@@ -388,18 +388,26 @@ describe("GET /stations/:id/stats", () => {
     });
   });
 
-  it.each(["period=year", "period=", "period=week&period=day"])(
-    "preserves the period validation error for %s",
-    async (query) => {
-      const { response } = await request(`/stations/CH03000/stats?${query}`);
+  it("rejects an unknown period", async () => {
+    const { response } = await request("/stations/CH03000/stats?period=year");
 
-      expect(response.status).toBe(400);
-      expect(await response.json()).toEqual({
-        error: "Invalid period. Must be one of: hour, day, week, month",
-      });
-      expect(fetchMock.fetch).not.toHaveBeenCalled();
-    },
-  );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "Invalid period. Must be one of: hour, day, week, month",
+    });
+    expect(fetchMock.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["period=", "day"],
+    ["period=week&period=day", "week"],
+  ])("reads %s like any query: empty is omitted, the first value wins", async (query, period) => {
+    statsRows([], []);
+
+    const { response } = await request(`/stations/CH03000/stats?${query}`);
+
+    expect(await response.json()).toMatchObject({ period });
+  });
 
   it("reports no comparison without visits", async () => {
     statsRows([], []);
@@ -553,19 +561,30 @@ describe("GET /stations/:id", () => {
     expect(env.STATION_ANALYTICS.writeDataPoint).not.toHaveBeenCalled();
   });
 
-  it.each(["type=both", "type=arrivals&type=departures"])(
-    "rejects %s before reading the board cache",
-    async (query) => {
-      const open = vi.spyOn(caches, "open");
-      const { response } = await request(`/stations/${BE_STATION}?${query}`);
-      expect(open).not.toHaveBeenCalledWith("stations-cache");
+  it("rejects an unknown board type without caching or counting it", async () => {
+    const { response, env } = await request(`/stations/${BE_STATION}?type=both`);
 
-      expect(response.status).toBe(400);
-      expect(await response.json()).toEqual({
-        error: 'Invalid type. Must be "arrivals" or "departures".',
-      });
-    },
-  );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'Invalid type. Must be "arrivals" or "departures".',
+    });
+    expect(cachedKeys("stations-cache")).toEqual([]);
+    expect(env.STATION_ANALYTICS.writeDataPoint).not.toHaveBeenCalled();
+  });
+
+  it("uses the first board type when repeated", async () => {
+    fetchMock.on("api.irail.be", jsonResponse({ arrivals: { arrival: [] } }));
+
+    const { response, env } = await request(
+      `/stations/${BE_STATION}?type=arrivals&type=departures`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchMock.url().searchParams.get("arrdep")).toBe("arrival");
+    expect(env.STATION_ANALYTICS.writeDataPoint).toHaveBeenCalledWith(
+      expect.objectContaining({ blobs: expect.arrayContaining(["arrivals"]) }),
+    );
+  });
 
   it("returns 404 for an unknown station without recording a visit", async () => {
     const { response, env } = await request("/stations/BE99999999");

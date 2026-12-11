@@ -28,8 +28,6 @@ describe("GET /openapi.json", () => {
         .filter((route) => route.method !== "ALL")
         .map((route) => `${route.method} ${route.path.replace(/:([^/]+)/g, "{$1}")}`),
     );
-    // Hono routes HEAD through GET, but the static map explicitly supports a headers-only request.
-    mounted.add("HEAD /map/static");
     const documented = Object.entries(paths).flatMap(([path, item]) =>
       Object.entries(item).map(([method, op]) => ({
         route: `${method.toUpperCase()} ${path}`,

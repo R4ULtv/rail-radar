@@ -4,7 +4,7 @@ import { stationsGeoJSON } from "@repo/data/stations";
 import { cache } from "hono/cache";
 
 import { CACHE_TTL } from "../constants";
-import { createApiRouter, errorResponse, firstQueryValue, serializedGeoJson } from "../lib/openapi";
+import { createApiRouter, errorResponse, queryParams, serializedGeoJson } from "../lib/openapi";
 import { country, position, stationProperties, stationType } from "../schemas/stations";
 
 let stationsGeoJSONBody: string | undefined;
@@ -28,11 +28,6 @@ const collection = z
   })
   .openapi("StationCollection");
 
-// Empty filters select the full registry, like an omitted query parameter.
-const optionalFilter = (value: string | string[] | undefined) => {
-  const first = firstQueryValue(value);
-  return first === "" ? undefined : first;
-};
 export const stationsGeoJsonRoutes = createApiRouter().openapi(
   createRoute({
     method: "get",
@@ -42,17 +37,16 @@ export const stationsGeoJsonRoutes = createApiRouter().openapi(
     summary: "Get station locations as GeoJSON",
     middleware: [cache({ cacheName: "stations-geojson-cache", cacheControl: CACHE_TTL.GEOJSON })],
     request: {
-      query: z.object({
-        type: z.preprocess(
-          optionalFilter,
-          z
+      query: queryParams(
+        z.object({
+          type: z
             .enum(stationType.options, {
               error: 'Invalid type. Must be "rail", "metro", "light", or "freight".',
             })
             .optional(),
-        ),
-        country: z.preprocess(optionalFilter, country.optional()),
-      }),
+          country: country.optional(),
+        }),
+      ),
     },
     responses: {
       200: {

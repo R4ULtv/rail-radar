@@ -49,7 +49,7 @@ const route = createRoute({
   request: { params: stationParams, query: periodQuery },
   responses: {
     200: jsonResponse("Station visit statistics", stats),
-    400: errorResponse("Invalid or repeated period"),
+    400: errorResponse("Invalid period"),
     404: unknownStation,
     429: rateLimited,
     500: errorResponse("Unable to retrieve station statistics"),

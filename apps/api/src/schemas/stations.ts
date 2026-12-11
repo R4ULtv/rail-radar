@@ -1,6 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import { COUNTRY_CODES } from "@repo/data/countries";
 import { INVALID_PERIOD_MESSAGE, VALID_PERIODS } from "../constants";
+import { queryParams } from "../lib/openapi";
 
 export const country = z.enum(COUNTRY_CODES, {
   error: `Invalid country. Must be one of: ${COUNTRY_CODES.join(", ")}`,
@@ -9,9 +10,9 @@ export const stationParams = z.object({
   id: z.string().openapi({ description: "Rail Radar station ID", example: "CH03000" }),
 });
 export const period = z.enum(VALID_PERIODS, { error: INVALID_PERIOD_MESSAGE });
-export const periodQuery = z.object({
-  period: period.default("day").describe("Time window for visit counts"),
-});
+export const periodQuery = queryParams(
+  z.object({ period: period.default("day").describe("Time window for visit counts") }),
+);
 
 export const position = z
   .tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])

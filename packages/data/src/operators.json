@@ -3703,6 +3703,7 @@
     "networkKm": 271,
     "annualPassengers": 31400000,
     "serviceTypes": ["intercity", "regional", "commuter", "international"],
+    "parentCompany": null,
     "links": [
       {
         "label": "Official Site",

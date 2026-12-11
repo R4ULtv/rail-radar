@@ -1,7 +1,7 @@
 import type { Context, TypedResponse } from "hono";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Env } from "./env";
-import { jsonError } from "./http";
+import { jsonError, parseFilterList } from "./http";
 
 export function createApiRouter() {
   return new OpenAPIHono<Env>({
@@ -34,21 +34,41 @@ export const rateLimited = {
 export const internalError = errorResponse("Internal server error");
 export const unknownStation = errorResponse("Unknown station ID");
 
-// c.req.query(name) uses the first occurrence. The Hono validator supplies an array for duplicates.
-export const firstQueryValue = (value: string | string[] | undefined) =>
-  Array.isArray(value) ? value[0] : value;
-export const queryString = z
-  .preprocess(firstQueryValue, z.string().optional())
-  .openapi({ type: "string" });
+/**
+ * Every query follows one convention, the same as c.req.query(): the first value of a repeated
+ * parameter wins and an empty value counts as omitted. Fields stay plain Zod schemas, so the
+ * OpenAPI document is derived from the rules that validate the request.
+ */
+export function queryParams<T extends z.ZodObject>(schema: T) {
+  return z
+    .transform((query: Record<string, string | string[]>): Record<string, unknown> => {
+      const values: Record<string, string> = {};
+      for (const [name, value] of Object.entries(query)) {
+        const first = Array.isArray(value) ? value[0] : value;
+        if (first) values[name] = first;
+      }
+      return values;
+    })
+    .pipe(schema);
+}
 
-/** OpenAPI form serialization for filters like ?country=it,ch. */
-export function csvParameter(description: string, values?: readonly string[]) {
-  return {
-    type: "array" as const,
-    items: { type: "string" as const, ...(values && { enum: [...values] }) },
-    param: { style: "form" as const, explode: false },
-    description,
-  };
+/** A numeric query parameter, validated and documented by the number schema it wraps. */
+export function queryNumber<T extends z.ZodType>(schema: T) {
+  return z.preprocess(
+    (value) => (typeof value === "string" ? (value.trim() ? Number(value) : Number.NaN) : value),
+    schema,
+  );
+}
+
+/** A comma-separated list such as ?country=it,ch: trimmed, lowercased, empty when omitted. */
+export function csvList<T extends z.ZodType>(item: T, description: string) {
+  return z
+    .preprocess(
+      (value) => (typeof value === "string" ? parseFilterList(value) : value),
+      z.array(item),
+    )
+    .default([])
+    .openapi({ description, param: { style: "form", explode: false } });
 }
 
 // GeoJSON collections are serialized once and reused. Hono's body() types the bytes as a

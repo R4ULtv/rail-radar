@@ -2,25 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { lineById, lines } from "@repo/data/lines";
 
-import {
-  filterLines,
-  getLineStops,
-  normalizeText,
-  parseLineFilters,
-  type LineFilters,
-} from "../../src/lib/line-data";
+import { filterLines, getLineStops, normalizeText } from "../../src/lib/line-data";
+import { lineQuery, type LineFilters } from "../../src/schemas/lines";
 import { createAssets } from "../helpers";
 
-const NONE: LineFilters = {
-  ids: [],
-  query: "",
-  countries: [],
-  types: [],
-  operators: [],
-  includeStops: false,
-};
-
-const query = (params: Record<string, string>) => (name: string) => params[name];
+const NONE: LineFilters = { id: [], country: [], type: [], operator: [], include: [] };
 
 describe("normalizeText", () => {
   it("strips accents, lowercases and trims", () => {
@@ -28,33 +14,28 @@ describe("normalizeText", () => {
   });
 });
 
-describe("parseLineFilters", () => {
+describe("lineQuery", () => {
   it("returns empty filters by default", () => {
-    expect(parseLineFilters(query({}))).toEqual({ filters: NONE, error: null });
+    expect(lineQuery.parse({})).toEqual(NONE);
   });
 
   it("parses every filter", () => {
     expect(
-      parseLineFilters(
-        query({
-          id: "it-milano-m1",
-          q: " Rhô ",
-          country: "IT,ch",
-          type: "metro",
-          operator: "atm-milano",
-          include: "stops",
-        }),
-      ),
+      lineQuery.parse({
+        id: "it-milano-m1",
+        q: " Rhô ",
+        country: "IT,ch",
+        type: "metro",
+        operator: "atm-milano",
+        include: "stops",
+      }),
     ).toEqual({
-      filters: {
-        ids: ["it-milano-m1"],
-        query: "rho",
-        countries: ["it", "ch"],
-        types: ["metro"],
-        operators: ["atm-milano"],
-        includeStops: true,
-      },
-      error: null,
+      id: ["it-milano-m1"],
+      q: " Rhô ",
+      country: ["it", "ch"],
+      type: ["metro"],
+      operator: ["atm-milano"],
+      include: ["stops"],
     });
   });
 
@@ -65,9 +46,9 @@ describe("parseLineFilters", () => {
     [{ operator: "nope" }, /^Invalid operator\./],
     [{ include: "track" }, /^Invalid include\./],
   ])("rejects %o", (params, error) => {
-    const result = parseLineFilters(query(params));
-    expect(result.filters).toBeNull();
-    expect(result.error).toMatch(error);
+    const result = lineQuery.safeParse(params);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toMatch(error);
   });
 });
 
@@ -77,12 +58,12 @@ describe("filterLines", () => {
   });
 
   it("intersects filters", () => {
-    const result = filterLines(lines, { ...NONE, countries: ["it"], query: "m2" });
+    const result = filterLines(lines, { ...NONE, country: ["it"], q: "M2" });
     expect(result.map((line) => line.id)).toEqual(["it-milano-m2"]);
   });
 
   it("filters by type", () => {
-    const result = filterLines(lines, { ...NONE, types: ["light"] });
+    const result = filterLines(lines, { ...NONE, type: ["light"] });
     expect(result.length).toBeGreaterThan(0);
     expect(result.every((line) => line.type === "light")).toBe(true);
   });

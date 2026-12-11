@@ -1,30 +1,10 @@
-import { COUNTRY_CODES } from "@repo/data/countries";
-import {
-  getLineStationIds,
-  getStationLines,
-  lineById,
-  validateLineGeometry,
-} from "@repo/data/lines";
-import { operators } from "@repo/data/operators";
+import { getLineStationIds, getStationLines, validateLineGeometry } from "@repo/data/lines";
 import { stationById } from "@repo/data/stations";
 import type { Line, LineGeometry, Station } from "@repo/data/types";
 
-import { parseFilterList, validateFilter } from "./http";
+import type { LineFilters } from "../schemas/lines";
 
-const LINE_TYPES = ["metro", "light"] as const satisfies readonly Line["type"][];
-const INCLUDES = ["stops"] as const;
-const OPERATOR_SLUGS = operators.map((operator) => operator.slug);
 const DIACRITICS_REGEX = /[\u0300-\u036f]/g;
-
-export type LineFilters = {
-  ids: string[];
-  query: string;
-  countries: string[];
-  types: Line["type"][];
-  operators: string[];
-  /** Add the stops of the selected lines to the response (`include=stops`). */
-  includeStops: boolean;
-};
 
 export type LineStop = Pick<Station, "name" | "type" | "importance" | "geo"> & {
   /** Every line serving the stop, selected or not. */
@@ -41,45 +21,6 @@ export function normalizeText(text: string): string {
   return text.normalize("NFD").replace(DIACRITICS_REGEX, "").toLowerCase().trim();
 }
 
-/** Validate the shared id/q/country/type/operator filters and `include`; empty values mean none. */
-export function parseLineFilters(
-  query: (name: "id" | "q" | "country" | "type" | "operator" | "include") => string | undefined,
-): { filters: LineFilters; error: null } | { filters: null; error: string } {
-  const ids = parseFilterList(query("id"));
-  if (ids.some((id) => !lineById.has(id))) {
-    return { filters: null, error: "Invalid id. Must be known line IDs; see GET /lines." };
-  }
-
-  const countries = validateFilter("country", parseFilterList(query("country")), COUNTRY_CODES);
-  if (countries.error) return { filters: null, error: countries.error };
-
-  const types = validateFilter("type", parseFilterList(query("type")), LINE_TYPES);
-  if (types.error) return { filters: null, error: types.error };
-
-  const operatorSlugs = parseFilterList(query("operator"));
-  if (operatorSlugs.some((slug) => !OPERATOR_SLUGS.includes(slug))) {
-    return {
-      filters: null,
-      error: "Invalid operator. Must be a known operator slug; see GET /operators.",
-    };
-  }
-
-  const include = validateFilter("include", parseFilterList(query("include")), INCLUDES);
-  if (include.error) return { filters: null, error: include.error };
-
-  return {
-    filters: {
-      ids,
-      query: normalizeText(query("q") ?? ""),
-      countries: countries.values,
-      types: types.values,
-      operators: operatorSlugs,
-      includeStops: include.values.includes("stops"),
-    },
-    error: null,
-  };
-}
-
 function matchesQuery(line: Line, query: string): boolean {
   return [line.id, line.code, line.name, ...line.routes.map((route) => route.code)].some(
     (value) => value && normalizeText(value).includes(query),
@@ -88,14 +29,15 @@ function matchesQuery(line: Line, query: string): boolean {
 
 /** Filters intersect and keep the order of the supplied collection; comma values use OR. */
 export function filterLines(source: readonly Line[], filters: LineFilters): Line[] {
+  const query = normalizeText(filters.q ?? "");
   return source.filter((line) => {
-    if (filters.ids.length > 0 && !filters.ids.includes(line.id)) return false;
-    if (filters.query && !matchesQuery(line, filters.query)) return false;
-    if (filters.countries.length > 0 && !filters.countries.includes(line.id.slice(0, 2))) {
+    if (filters.id.length > 0 && !filters.id.includes(line.id)) return false;
+    if (query && !matchesQuery(line, query)) return false;
+    if (filters.country.length > 0 && !filters.country.some((c) => line.id.startsWith(`${c}-`))) {
       return false;
     }
-    if (filters.types.length > 0 && !filters.types.includes(line.type)) return false;
-    if (filters.operators.length > 0 && !filters.operators.includes(line.operator ?? "")) {
+    if (filters.type.length > 0 && !filters.type.includes(line.type)) return false;
+    if (filters.operator.length > 0 && !filters.operator.includes(line.operator ?? "")) {
       return false;
     }
     return true;

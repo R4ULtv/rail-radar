@@ -92,7 +92,7 @@ export const linesRoutes = createApiRouter().openapi(
       {
         count: selected.length,
         lines: selected,
-        ...(filters.includeStops ? getLineStops(selected) : {}),
+        ...(filters.include.includes("stops") ? getLineStops(selected) : {}),
       },
       200,
     );
@@ -118,7 +118,7 @@ export const linesGeoJsonRoutes = createApiRouter().openapi(
     const body = await lineFeatureCollectionJson(
       c.env.ASSETS,
       selected,
-      filters.includeStops ? getLineStops(selected) : null,
+      filters.include.includes("stops") ? getLineStops(selected) : null,
     );
     return serializedGeoJson(c, body, lineCollection);
   },

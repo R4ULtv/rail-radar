@@ -23,8 +23,8 @@ import {
   createApiRouter,
   jsonResponse,
   errorResponse,
-  firstQueryValue,
-  queryString,
+  queryNumber,
+  queryParams,
   rateLimited,
   unknownStation,
 } from "../lib/openapi";
@@ -91,27 +91,20 @@ const analyticsErrors = {
   500: errorResponse("Unable to query analytics"),
 };
 const coordinateError = "Invalid coordinates. Provide lat and lng in decimal degrees.";
-function coordinate(limit: number) {
-  return z
-    .preprocess(
-      firstQueryValue,
-      z
-        .string({ error: coordinateError })
-        .min(1, coordinateError)
-        .transform(Number)
-        .pipe(
-          z
-            .number({ error: coordinateError })
-            .min(-limit, coordinateError)
-            .max(limit, coordinateError),
-        ),
-    )
-    .openapi({ type: "number", minimum: -limit, maximum: limit });
-}
+const coordinate = (limit: number) =>
+  queryNumber(
+    z.number({ error: coordinateError }).min(-limit, coordinateError).max(limit, coordinateError),
+  );
 
-const boardType = z
-  .enum(["arrivals", "departures"], { error: 'Invalid type. Must be "arrivals" or "departures".' })
-  .default("departures");
+const boardQuery = queryParams(
+  z.object({
+    type: z
+      .enum(["arrivals", "departures"], {
+        error: 'Invalid type. Must be "arrivals" or "departures".',
+      })
+      .default("departures"),
+  }),
+);
 
 export const stationsRoutes = createApiRouter()
   .openapi(
@@ -122,11 +115,16 @@ export const stationsRoutes = createApiRouter()
       tags: ["Stations"],
       summary: "Search stations by name, alias or ID",
       request: {
-        query: z.object({
-          q: queryString.describe(
-            "Station name or exact ID. Empty and one-character searches return no matches.",
-          ),
-        }),
+        query: queryParams(
+          z.object({
+            q: z
+              .string()
+              .optional()
+              .describe(
+                "Station name or exact ID. Empty and one-character searches return no matches.",
+              ),
+          }),
+        ),
       },
       middleware: [rateLimit, stationSearchCache] as const,
       responses: {
@@ -146,7 +144,7 @@ export const stationsRoutes = createApiRouter()
       operationId: "getNearestStation",
       tags: ["Stations"],
       summary: "Find the nearest station with live departures",
-      request: { query: z.object({ lat: coordinate(90), lng: coordinate(180) }) },
+      request: { query: queryParams(z.object({ lat: coordinate(90), lng: coordinate(180) })) },
       middleware: [rateLimit],
       responses: {
         200: jsonResponse(
@@ -265,7 +263,7 @@ export const stationsRoutes = createApiRouter()
       operationId: "getStationBoard",
       tags: ["Stations"],
       summary: "Get live train arrivals or departures",
-      request: { params: stationParams, query: z.object({ type: boardType }) },
+      request: { params: stationParams, query: boardQuery },
       responses: {
         200: jsonResponse("Live station board", trainBoard),
         400: errorResponse("Invalid board type or unsupported station"),
@@ -281,14 +279,11 @@ export const stationsRoutes = createApiRouter()
         rateLimit,
         stationRateLimit,
         async (c, next) => {
-          // A cache hit skips OpenAPIHono's handler validators. Validate before lookup so
-          // cached visits use the same board type and invalid requests never touch the cache.
-          const values = c.req.queries("type");
-          const type = boardType.safeParse(values?.length === 1 ? values[0] : values);
-          if (!type.success) return jsonError(c, type.error.issues[0]!.message, 400);
-
           await next();
           if (c.res.status !== 200) return;
+
+          // A cache hit skips the validators, but only valid URLs are ever cached.
+          const { type } = boardQuery.parse(c.req.query());
 
           const station = stationById.get(c.req.param("id") ?? "");
           if (!station) return;
@@ -303,7 +298,7 @@ export const stationsRoutes = createApiRouter()
                 stationId: station.id,
                 stationName: station.name,
                 ip,
-                type: type.data,
+                type,
                 country,
               },
               c.env.IP_HASH_PEPPER,
