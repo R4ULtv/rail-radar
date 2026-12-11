@@ -227,13 +227,13 @@ importers:
     dependencies:
       '@hono/zod-openapi':
         specifier: ^1.6.4
-        version: 1.6.4(hono@4.13.24)(zod@4.6.7)
+        version: 1.6.4(hono@5.0.1)(zod@4.6.7)
       '@repo/data':
         specifier: workspace:*
         version: link:../../packages/data
       hono:
-        specifier: ^4.13.24
-        version: 4.13.24
+        specifier: ^5.0.1
+        version: 5.0.1
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -5954,9 +5954,9 @@ packages:
   hoist-non-react-statics@3.3.2:
     resolution: {integrity: sha512-/gGivxi8JPKWNm/W0jSmzcMPpfpPLc3dY/6GxhX2hQ9iGj3aDfklV4ET7NjKpSinLpJ5vafa9iiGIEZg10SfBw==}
 
-  hono@4.13.24:
-    resolution: {integrity: sha512-p981GJXImXdtToFBi2P9SiopUeDDqGiFYj/J29F0bNw9QiiTS/pyU5MwA2VhJCOdg0BD9rCamVrxVSv23PxPeg==}
-    engines: {node: '>=16.9.0'}
+  hono@5.0.1:
+    resolution: {integrity: sha512-siurwv4W+0FS3eK2HSrvq01HB3HPC4dQCKtjiKVArZfCFgZldKjAqjrSJwjGTFY3oDjOrholT29hcV/VzMiiWw==}
+    engines: {node: '>=22.12.0'}
 
   hookified@1.15.1:
     resolution: {integrity: sha512-MvG/clsADq1GPM2KGo2nyfaWVyn9naPiXrqIe4jYjXNZQt238kWyOGrsyc/DmRAQ+Re6yeo6yX/yoNCG5KAEVg==}
@@ -10571,17 +10571,17 @@ snapshots:
       react: 19.2.0
       react-native: 0.83.10(@babel/core@7.29.17(supports-color@10.2.2))(@types/react@19.3.3)(react@19.2.0)(supports-color@10.2.2)
 
-  '@hono/zod-openapi@1.6.4(hono@4.13.24)(zod@4.6.7)':
+  '@hono/zod-openapi@1.6.4(hono@5.0.1)(zod@4.6.7)':
     dependencies:
       '@asteasolutions/zod-to-openapi': 9.1.0(zod@4.6.7)
-      '@hono/zod-validator': 0.9.1(hono@4.13.24)(zod@4.6.7)
-      hono: 4.13.24
+      '@hono/zod-validator': 0.9.1(hono@5.0.1)(zod@4.6.7)
+      hono: 5.0.1
       openapi3-ts: 4.6.3
       zod: 4.6.7
 
-  '@hono/zod-validator@0.9.1(hono@4.13.24)(zod@4.6.7)':
+  '@hono/zod-validator@0.9.1(hono@5.0.1)(zod@4.6.7)':
     dependencies:
-      hono: 4.13.24
+      hono: 5.0.1
       zod: 4.6.7
 
   '@humanfs/core@0.19.2':
@@ -14321,7 +14321,7 @@ snapshots:
     dependencies:
       react-is: 16.13.1
 
-  hono@4.13.24: {}
+  hono@5.0.1: {}
 
   hookified@1.15.1: {}
 
