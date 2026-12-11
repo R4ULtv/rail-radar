@@ -50,6 +50,25 @@ export function createApp() {
     }),
   );
 
+  // doc31 serves the document itself. Describe that route alongside the API operations.
+  app.openAPIRegistry.registerPath({
+    method: "get",
+    path: "/openapi.json",
+    operationId: "getOpenApiDocument",
+    tags: ["API"],
+    summary: "Download the OpenAPI specification",
+    responses: {
+      200: {
+        description: "OpenAPI 3.1 document",
+        content: {
+          "application/json": {
+            schema: { $ref: "https://spec.openapis.org/oas/3.1/schema/2022-10-07" },
+          },
+        },
+      },
+    },
+  });
+
   return app
     .route("/", rootRoutes)
     .route("/operators", operatorsRoutes)
@@ -68,7 +87,7 @@ export function createApp() {
         title: "Rail Radar API",
         version: "1.0.0",
         description:
-          "This specification currently covers station visit statistics. See GET / for the endpoint directory.",
+          "European railway stations, live train boards, lines, operators and provider statistics.",
       },
     });
 }

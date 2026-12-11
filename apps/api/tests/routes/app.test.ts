@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { app } from "../../src/index";
 import { request } from "../helpers/app";
 
 describe("GET /", () => {
@@ -16,6 +17,68 @@ describe("GET /", () => {
 });
 
 describe("GET /openapi.json", () => {
+  it("documents every mounted operation with a unique ID", async () => {
+    const { response } = await request("/openapi.json");
+    const { paths } = await response.json<{
+      paths: Record<string, Record<string, { operationId: string }>>;
+    }>();
+    const mounted = new Set(
+      app.routes
+        .filter((route) => route.method !== "ALL")
+        .map((route) => `${route.method} ${route.path.replace(/:([^/]+)/g, "{$1}")}`),
+    );
+    // Hono routes HEAD through GET, but the static map explicitly supports a headers-only request.
+    mounted.add("HEAD /map/static");
+    const documented = Object.entries(paths).flatMap(([path, item]) =>
+      Object.entries(item).map(([method, op]) => ({
+        route: `${method.toUpperCase()} ${path}`,
+        id: op.operationId,
+      })),
+    );
+    expect(new Set(documented.map((op) => op.route))).toEqual(mounted);
+    for (const op of documented) expect(op.id).toBeTruthy();
+    expect(new Set(documented.map((op) => op.id)).size).toBe(documented.length);
+  });
+
+  it("describes wire formats for text, images, GeoJSON and comma-separated lists", async () => {
+    const { response } = await request("/openapi.json");
+    const { paths } = await response.json<{ paths: Record<string, unknown> }>();
+    for (const [path, mediaType] of Object.entries({
+      "/": "text/plain",
+      "/robots.txt": "text/plain",
+      "/map/static": "image/webp",
+      "/stations.geojson": "application/geo+json",
+      "/lines.geojson": "application/geo+json",
+      "/stations/{id}/lines.geojson": "application/geo+json",
+    })) {
+      expect(paths[path]).toMatchObject({
+        get: { responses: { 200: { content: { [mediaType]: expect.any(Object) } } } },
+      });
+    }
+
+    for (const path of [
+      "/operators",
+      "/lines",
+      "/lines.geojson",
+      "/stations/{id}/lines",
+      "/stations/{id}/lines.geojson",
+    ]) {
+      expect(paths[path]).toMatchObject({
+        get: {
+          parameters: expect.arrayContaining([
+            expect.objectContaining({
+              name: "country",
+              in: "query",
+              style: "form",
+              explode: false,
+              schema: expect.objectContaining({ type: "array" }),
+            }),
+          ]),
+        },
+      });
+    }
+  });
+
   it("publishes the station stats contract at its mounted path", async () => {
     const { response } = await request("/openapi.json");
 

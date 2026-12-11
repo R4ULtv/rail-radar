@@ -1,10 +1,13 @@
+import { createRoute } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { cache } from "hono/cache";
-import { factory } from "../lib/env";
+
 import { logRequestError } from "../lib/error-logging";
 import { jsonError } from "../lib/http";
+import { createApiRouter, jsonResponse, errorResponse, rateLimited } from "../lib/openapi";
 import { rateLimit } from "../middleware/rate-limit";
 import { getProviderLatency, getProviderSummary } from "../provider-status";
+import { statusSummary, statusLatency } from "../schemas/status";
 
 // Each cache miss costs Analytics Engine read queries (1 for the summary, 2 for history),
 // which are metered per account across the whole API.
@@ -41,7 +44,7 @@ async function readStatus<T>(
     // Cache availability must not make the status routes fail.
   }
   try {
-    return c.json(await load());
+    return c.json(await load(), 200);
   } catch (error) {
     logRequestError(c, error, logMessage);
     try {
@@ -58,15 +61,27 @@ async function readStatus<T>(
   }
 }
 
-export const statusRoutes = factory
-  .createApp()
-  .get(
-    "/summary",
-    rateLimit,
-    cache({
-      cacheName: "status-summary-v4",
-      cacheControl: `public, max-age=${SUMMARY_CACHE_SECONDS}`,
-      keyGenerator: pathOnly,
+export const statusRoutes = createApiRouter()
+  .openapi(
+    createRoute({
+      method: "get",
+      path: "/summary",
+      operationId: "getStatusSummary",
+      tags: ["Status"],
+      summary: "Get current provider health",
+      responses: {
+        200: jsonResponse("Get current provider health", statusSummary),
+        429: rateLimited,
+        503: errorResponse("Provider analytics temporarily unavailable"),
+      },
+      middleware: [
+        rateLimit,
+        cache({
+          cacheName: "status-summary-v4",
+          cacheControl: `public, max-age=${SUMMARY_CACHE_SECONDS}`,
+          keyGenerator: pathOnly,
+        }),
+      ] as const,
     }),
     (c) =>
       readStatus(
@@ -77,13 +92,26 @@ export const statusRoutes = factory
         "Provider status is temporarily unavailable. Please try again later.",
       ),
   )
-  .get(
-    "/latency",
-    rateLimit,
-    cache({
-      cacheName: "status-latency-v4",
-      cacheControl: `public, max-age=${LATENCY_CACHE_SECONDS}`,
-      keyGenerator: pathOnly,
+  .openapi(
+    createRoute({
+      method: "get",
+      path: "/latency",
+      operationId: "getStatusLatency",
+      tags: ["Status"],
+      summary: "Get 30 days of provider health and latency percentiles",
+      responses: {
+        200: jsonResponse("Get 30 days of provider health and latency percentiles", statusLatency),
+        429: rateLimited,
+        503: errorResponse("Provider analytics temporarily unavailable"),
+      },
+      middleware: [
+        rateLimit,
+        cache({
+          cacheName: "status-latency-v4",
+          cacheControl: `public, max-age=${LATENCY_CACHE_SECONDS}`,
+          keyGenerator: pathOnly,
+        }),
+      ] as const,
     }),
     (c) =>
       readStatus(

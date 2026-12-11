@@ -1,22 +1,36 @@
+import { createRoute } from "@hono/zod-openapi";
+import { getStationLines, lines } from "@repo/data/lines";
+import { stationById } from "@repo/data/stations";
 import type { Context } from "hono";
 import { cache } from "hono/cache";
 
-import { getStationLines, lines } from "@repo/data/lines";
-import { stationById } from "@repo/data/stations";
-import type { Line } from "@repo/data/types";
-
 import { CACHE_TTL } from "../constants";
 import { factory, type Env } from "../lib/env";
-import { jsonError, parseFilterList, stationNotFound } from "../lib/http";
+import { parseFilterList, stationNotFound } from "../lib/http";
 import {
   filterLines,
   getLineStops,
   lineFeatureCollectionJson,
   normalizeText,
-  parseLineFilters,
-  type LineStops,
 } from "../lib/line-data";
+import {
+  createApiRouter,
+  jsonResponse,
+  errorResponse,
+  rateLimited,
+  serializedGeoJson,
+  internalError,
+  unknownStation,
+} from "../lib/openapi";
 import { rateLimit } from "../middleware/rate-limit";
+import {
+  lineQuery,
+  lineList,
+  stationLineList,
+  lineCollection,
+  stationLineCollection,
+} from "../schemas/lines";
+import { stationParams } from "../schemas/stations";
 
 const LIST_FILTERS = ["id", "country", "type", "operator", "include"] as const;
 
@@ -37,62 +51,117 @@ function linesCacheKey(c: Context<Env>): string {
   return `${url.origin}${url.pathname}?${key.toString()}`;
 }
 
-const linesCache = () =>
-  cache({ cacheName: "lines-cache", cacheControl: CACHE_TTL.LINES, keyGenerator: linesCacheKey });
+const linesCache = cache({
+  cacheName: "lines-cache",
+  cacheControl: CACHE_TTL.LINES,
+  keyGenerator: linesCacheKey,
+});
 
-/**
- * Apply the shared filters to a collection, or return the 400 response for an invalid filter.
- * Stops come with `include=stops`, or always when `withStops` is set (the station routes).
- */
-function selectLines(
-  c: Context<Env>,
-  source: readonly Line[],
-  withStops: boolean,
-): { selected: Line[]; stops: LineStops | null } | Response {
-  const parsed = parseLineFilters((name) => c.req.query(name));
-  if (parsed.error !== null) return jsonError(c, parsed.error, 400);
+// Station lookup precedes filter validation so unknown stations consistently receive a 404.
+const requireStation = factory.createMiddleware(async (c, next) => {
+  if (!stationById.has(c.req.param("id") ?? "")) return stationNotFound(c);
+  await next();
+});
 
-  const selected = filterLines(source, parsed.filters);
-  const stops = withStops || parsed.filters.includeStops ? getLineStops(selected) : null;
-  return { selected, stops };
-}
+// Cache hits are free. Only building a new result uses the client's request budget.
+const collectionRoute = {
+  method: "get" as const,
+  path: "/" as const,
+  tags: ["Lines"],
+  request: { query: lineQuery },
+  middleware: [linesCache, rateLimit],
+};
+const stationRoute = {
+  ...collectionRoute,
+  middleware: [linesCache, rateLimit, requireStation],
+  request: { params: stationParams, query: lineQuery },
+};
+const errors = { 400: errorResponse("Invalid line filter"), 429: rateLimited, 500: internalError };
 
-function linesJson(c: Context<Env>, source: readonly Line[], withStops = false) {
-  const result = selectLines(c, source, withStops);
-  if (result instanceof Response) return result;
+export const linesRoutes = createApiRouter().openapi(
+  createRoute({
+    ...collectionRoute,
+    operationId: "listLines",
+    summary: "List metro and light rail lines",
+    responses: { 200: jsonResponse("Filtered lines with ordered routes", lineList), ...errors },
+  }),
+  (c) => {
+    const filters = c.req.valid("query");
+    const selected = filterLines(lines, filters);
+    return c.json(
+      {
+        count: selected.length,
+        lines: selected,
+        ...(filters.includeStops ? getLineStops(selected) : {}),
+      },
+      200,
+    );
+  },
+);
 
-  return c.json({ count: result.selected.length, lines: result.selected, ...result.stops });
-}
+export const linesGeoJsonRoutes = createApiRouter().openapi(
+  createRoute({
+    ...collectionRoute,
+    operationId: "getLinesGeoJson",
+    summary: "Get line tracks as GeoJSON",
+    responses: {
+      200: {
+        description: "Line features with full track, or null geometry for unmapped lines",
+        content: { "application/geo+json": { schema: lineCollection } },
+      },
+      ...errors,
+    },
+  }),
+  async (c) => {
+    const filters = c.req.valid("query");
+    const selected = filterLines(lines, filters);
+    const body = await lineFeatureCollectionJson(
+      c.env.ASSETS,
+      selected,
+      filters.includeStops ? getLineStops(selected) : null,
+    );
+    return serializedGeoJson(c, body, lineCollection);
+  },
+);
 
-async function linesGeoJson(c: Context<Env>, source: readonly Line[], withStops = false) {
-  const result = selectLines(c, source, withStops);
-  if (result instanceof Response) return result;
-
-  const body = await lineFeatureCollectionJson(c.env.ASSETS, result.selected, result.stops);
-
-  return c.body(body, 200, { "Content-Type": "application/geo+json" });
-}
-
-// Each route checks the cache before the rate limit: cached responses are free, and only
-// building a new one counts against the client's request budget.
-export const linesRoutes = factory
-  .createApp()
-  .get("/", linesCache(), rateLimit, (c) => linesJson(c, lines));
-
-export const linesGeoJsonRoutes = factory
-  .createApp()
-  .get("/", linesCache(), rateLimit, (c) => linesGeoJson(c, lines));
-
-/** Station membership; mount after the stations routes so their fixed paths keep priority. */
-export const stationLinesRoutes = factory
-  .createApp()
-  .get("/:id/lines", linesCache(), rateLimit, (c) => {
-    if (!stationById.has(c.req.param("id"))) return stationNotFound(c);
-
-    return linesJson(c, getStationLines(c.req.param("id")), true);
-  })
-  .get("/:id/lines.geojson", linesCache(), rateLimit, async (c) => {
-    if (!stationById.has(c.req.param("id"))) return stationNotFound(c);
-
-    return linesGeoJson(c, getStationLines(c.req.param("id")), true);
-  });
+export const stationLinesRoutes = createApiRouter()
+  .openapi(
+    createRoute({
+      ...stationRoute,
+      path: "/{id}/lines",
+      operationId: "getStationLines",
+      summary: "List lines serving a station",
+      responses: {
+        200: jsonResponse("Serving lines with their stops and connections", stationLineList),
+        ...errors,
+        404: unknownStation,
+      },
+    }),
+    (c) => {
+      const { id } = c.req.valid("param");
+      const selected = filterLines(getStationLines(id), c.req.valid("query"));
+      return c.json({ count: selected.length, lines: selected, ...getLineStops(selected) }, 200);
+    },
+  )
+  .openapi(
+    createRoute({
+      ...stationRoute,
+      path: "/{id}/lines.geojson",
+      operationId: "getStationLinesGeoJson",
+      summary: "Get tracks of lines serving a station",
+      responses: {
+        200: {
+          description: "Serving lines with full track, stops and connections",
+          content: { "application/geo+json": { schema: stationLineCollection } },
+        },
+        ...errors,
+        404: unknownStation,
+      },
+    }),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const selected = filterLines(getStationLines(id), c.req.valid("query"));
+      const body = await lineFeatureCollectionJson(c.env.ASSETS, selected, getLineStops(selected));
+      return serializedGeoJson(c, body, stationLineCollection);
+    },
+  );

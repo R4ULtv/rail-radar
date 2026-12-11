@@ -1,39 +1,73 @@
+import { createRoute, z } from "@hono/zod-openapi";
+import { getCountry } from "@repo/data/countries";
+import { stationsGeoJSON } from "@repo/data/stations";
 import { cache } from "hono/cache";
 
-import { COUNTRY_CODES, getCountry, type CountryCode } from "@repo/data/countries";
-import { stationsGeoJSON } from "@repo/data/stations";
-
 import { CACHE_TTL } from "../constants";
-import { factory } from "../lib/env";
-import { jsonError } from "../lib/http";
+import { createApiRouter, errorResponse, firstQueryValue, serializedGeoJson } from "../lib/openapi";
+import { country, position, stationProperties, stationType } from "../schemas/stations";
 
 let stationsGeoJSONBody: string | undefined;
 function getStationsGeoJSONBody() {
   return (stationsGeoJSONBody ??= JSON.stringify(stationsGeoJSON));
 }
 
-export const stationsGeoJsonRoutes = factory.createApp().get(
-  "/",
-  cache({
-    cacheName: "stations-geojson-cache",
-    cacheControl: CACHE_TTL.GEOJSON,
+const collection = z
+  .object({
+    type: z.literal("FeatureCollection"),
+    features: z.array(
+      z.object({
+        type: z.literal("Feature"),
+        properties: stationProperties,
+        geometry: z.object({
+          type: z.literal("Point"),
+          coordinates: position,
+        }),
+      }),
+    ),
+  })
+  .openapi("StationCollection");
+
+// Empty filters select the full registry, like an omitted query parameter.
+const optionalFilter = (value: string | string[] | undefined) => {
+  const first = firstQueryValue(value);
+  return first === "" ? undefined : first;
+};
+export const stationsGeoJsonRoutes = createApiRouter().openapi(
+  createRoute({
+    method: "get",
+    path: "/",
+    operationId: "getStationsGeoJson",
+    tags: ["Stations"],
+    summary: "Get station locations as GeoJSON",
+    middleware: [cache({ cacheName: "stations-geojson-cache", cacheControl: CACHE_TTL.GEOJSON })],
+    request: {
+      query: z.object({
+        type: z.preprocess(
+          optionalFilter,
+          z
+            .enum(stationType.options, {
+              error: 'Invalid type. Must be "rail", "metro", "light", or "freight".',
+            })
+            .optional(),
+        ),
+        country: z.preprocess(optionalFilter, country.optional()),
+      }),
+    },
+    responses: {
+      200: {
+        description: "Station points in longitude, latitude order",
+        content: { "application/geo+json": { schema: collection } },
+      },
+      400: errorResponse("Invalid station type or country"),
+    },
   }),
   (c) => {
-    const typeFilter = c.req.query("type") as "rail" | "metro" | "light" | "freight" | undefined;
-    const countryFilter = c.req.query("country") as CountryCode | undefined;
-
-    if (typeFilter && !["rail", "metro", "light", "freight"].includes(typeFilter)) {
-      return jsonError(c, 'Invalid type. Must be "rail", "metro", "light", or "freight".', 400);
-    }
-    if (countryFilter && !COUNTRY_CODES.includes(countryFilter)) {
-      return jsonError(c, `Invalid country. Must be one of: ${COUNTRY_CODES.join(", ")}`, 400);
-    }
-
-    c.header("Content-Type", "application/geo+json");
+    const { type: typeFilter, country: countryFilter } = c.req.valid("query");
     c.header("Cache-Control", CACHE_TTL.GEOJSON);
 
     if (!typeFilter && !countryFilter) {
-      return c.body(getStationsGeoJSONBody());
+      return serializedGeoJson(c, getStationsGeoJSONBody(), collection);
     }
 
     const features = stationsGeoJSON.features.filter((feature) => {
@@ -42,6 +76,10 @@ export const stationsGeoJsonRoutes = factory.createApp().get(
       return true;
     });
 
-    return c.body(JSON.stringify({ type: "FeatureCollection", features }));
+    return serializedGeoJson(
+      c,
+      JSON.stringify({ type: "FeatureCollection", features }),
+      collection,
+    );
   },
 );

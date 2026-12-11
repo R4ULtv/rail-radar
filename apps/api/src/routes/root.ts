@@ -1,12 +1,17 @@
+import { createRoute, z } from "@hono/zod-openapi";
 import { COUNTRY_CODES } from "@repo/data/countries";
 
-import { factory } from "../lib/env";
+import { createApiRouter } from "../lib/openapi";
 
 const countries = COUNTRY_CODES.join("|");
 
 const API_ENDPOINTS = {
   "GET /": "API structure and documentation",
-  "GET /openapi.json": "OpenAPI specification for station visit statistics",
+  "GET /openapi.json": "OpenAPI specification for the Rail Radar API",
+  "GET /robots.txt": "Crawler policy",
+  "GET /status/summary": "Current health of train data providers",
+  "GET /status/latency": "Daily provider latency and health",
+  "GET /stations/nearest": "Find a nearby live rail station (required: ?lat=...&lng=...)",
   "GET /operators":
     "List train operators (optional: ?q=search&country=it|international&origin=international&type=passenger&serviceType=high-speed)",
   "GET /operators/:slug": "Get a train operator by slug",
@@ -31,33 +36,57 @@ const API_ENDPOINTS = {
   "GET /analytics/overview": "Get global analytics overview",
 } as const;
 
-export const rootRoutes = factory
-  .createApp()
-  .get("/", (c) => {
-    return c.text(
-      [
-        "Rail Radar API",
-        "Version: 1.0.0",
-        "",
-        "The APIs are free to use. If you're planning to use them in your project,",
-        "I'd appreciate it if you got in touch at contact@railradar24.com.",
-        "",
-        "The underlying data providers have rate limits. By coordinating your usage,",
-        "we can find a setup that works smoothly for your project and keeps the",
-        "service reliable for everyone.",
-        "",
-        "If you haven't been in touch, I may block requests that look like spam or",
-        "show usage significantly above normal patterns, to protect provider limits",
-        "and keep the service available for everyone.",
-        "",
-        "Endpoints:",
-        ...Object.entries(API_ENDPOINTS).map(([endpoint, description]) => {
-          return `${endpoint}\n  ${description}`;
-        }),
-        "",
-      ].join("\n"),
-    );
-  })
-  .get("/robots.txt", (c) => {
-    return c.text("User-agent: *\nDisallow: /");
-  });
+const textResponse = {
+  description: "Plain text",
+  content: { "text/plain": { schema: z.string() } },
+};
+
+export const rootRoutes = createApiRouter()
+  .openapi(
+    createRoute({
+      method: "get",
+      path: "/",
+      operationId: "getApiDirectory",
+      tags: ["API"],
+      summary: "Read the API endpoint directory",
+      responses: { 200: textResponse },
+    }),
+    (c) => {
+      return c.text(
+        [
+          "Rail Radar API",
+          "Version: 1.0.0",
+          "",
+          "The APIs are free to use. If you're planning to use them in your project,",
+          "I'd appreciate it if you got in touch at contact@railradar24.com.",
+          "",
+          "The underlying data providers have rate limits. By coordinating your usage,",
+          "we can find a setup that works smoothly for your project and keeps the",
+          "service reliable for everyone.",
+          "",
+          "If you haven't been in touch, I may block requests that look like spam or",
+          "show usage significantly above normal patterns, to protect provider limits",
+          "and keep the service available for everyone.",
+          "",
+          "Endpoints:",
+          ...Object.entries(API_ENDPOINTS).map(([endpoint, description]) => {
+            return `${endpoint}\n  ${description}`;
+          }),
+          "",
+        ].join("\n"),
+      );
+    },
+  )
+  .openapi(
+    createRoute({
+      method: "get",
+      path: "/robots.txt",
+      operationId: "getRobots",
+      tags: ["API"],
+      summary: "Read the crawler policy",
+      responses: { 200: textResponse },
+    }),
+    (c) => {
+      return c.text("User-agent: *\nDisallow: /");
+    },
+  );

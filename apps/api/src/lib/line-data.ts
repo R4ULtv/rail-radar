@@ -43,7 +43,7 @@ export function normalizeText(text: string): string {
 
 /** Validate the shared id/q/country/type/operator filters and `include`; empty values mean none. */
 export function parseLineFilters(
-  query: (name: string) => string | undefined,
+  query: (name: "id" | "q" | "country" | "type" | "operator" | "include") => string | undefined,
 ): { filters: LineFilters; error: null } | { filters: null; error: string } {
   const ids = parseFilterList(query("id"));
   if (ids.some((id) => !lineById.has(id))) {

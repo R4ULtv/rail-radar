@@ -308,6 +308,14 @@ describe("GET /stations/trending", () => {
     expect(analyticsQueries(fetchMock)[0]).toContain("AND blob5 = 'it'");
   });
 
+  it("reports an invalid country before an invalid period", async () => {
+    const { response } = await request("/stations/trending/zz?period=year");
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: expect.stringMatching(/^Invalid country/),
+    });
+  });
+
   it("rejects an unknown country", async () => {
     const { response } = await request("/stations/trending/es");
 
@@ -547,14 +555,19 @@ describe("GET /stations/:id", () => {
     expect(env.STATION_ANALYTICS.writeDataPoint).not.toHaveBeenCalled();
   });
 
-  it("rejects an invalid board type", async () => {
-    const { response } = await request(`/stations/${BE_STATION}?type=both`);
+  it.each(["type=both", "type=arrivals&type=departures"])(
+    "rejects %s before reading the board cache",
+    async (query) => {
+      const open = vi.spyOn(caches, "open");
+      const { response } = await request(`/stations/${BE_STATION}?${query}`);
+      expect(open).not.toHaveBeenCalledWith("stations-cache");
 
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({
-      error: 'Invalid type. Must be "arrivals" or "departures".',
-    });
-  });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: 'Invalid type. Must be "arrivals" or "departures".',
+      });
+    },
+  );
 
   it("returns 404 for an unknown station without recording a visit", async () => {
     const { response, env } = await request("/stations/BE99999999");

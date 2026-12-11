@@ -1,4 +1,4 @@
-import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { ContentfulStatusCode, SuccessStatusCode } from "hono/utils/http-status";
 import type { Train } from "@repo/data";
 
 export interface ScraperTiming {
@@ -12,12 +12,14 @@ export interface ScraperUpstream {
   timeoutMs?: number;
 }
 
+export type ScraperErrorStatus = Exclude<ContentfulStatusCode, SuccessStatusCode>;
+
 export class ScraperError extends Error {
   readonly upstream?: ScraperUpstream;
 
   constructor(
     message: string,
-    public statusCode: ContentfulStatusCode,
+    public statusCode: ScraperErrorStatus,
     public timing?: ScraperTiming,
     options?: ErrorOptions & { upstream?: ScraperUpstream },
   ) {

@@ -13,6 +13,13 @@ async function list(query = "") {
 }
 
 describe("GET /operators", () => {
+  it("uses the first occurrence of a repeated filter", async () => {
+    const first = await request("/operators?country=it");
+    const repeated = await request("/operators?country=it&country=invalid");
+    expect(repeated.response.status).toBe(200);
+    expect(await repeated.response.json()).toEqual(await first.response.json());
+  });
+
   it("lists every operator with a count and long cache lifetime", async () => {
     const { response, body } = await list();
 

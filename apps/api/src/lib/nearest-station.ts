@@ -3,7 +3,7 @@ import type { Station } from "@repo/data/types";
 
 import { getScraperForStation } from "../scrapers";
 
-type StationWithGeo = Station & { geo: { lat: number; lng: number } };
+type StationWithGeo = Station & { type: "rail"; geo: { lat: number; lng: number } };
 
 /** A station farther than this isn't "nearby", e.g. for someone outside every covered country. */
 export const NEAREST_STATION_MAX_KM = 50;

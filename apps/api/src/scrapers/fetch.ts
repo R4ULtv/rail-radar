@@ -1,7 +1,5 @@
-import type { ContentfulStatusCode } from "hono/utils/http-status";
-
 import { FETCH_TIMEOUT_MS } from "../constants";
-import { ScraperError, type ScraperUpstream } from "./core";
+import { ScraperError, type ScraperErrorStatus, type ScraperUpstream } from "./core";
 
 async function fetchResponseWithTimeout(
   url: string,
@@ -46,7 +44,7 @@ async function fetchResponseWithTimeout(
     clearTimeout(timeoutId);
     throw new ScraperError(
       upstreamHttpErrorMessage(regionLabel, response.status),
-      response.status as ContentfulStatusCode,
+      response.status as ScraperErrorStatus,
       { fetchMs },
       { upstream: { ...upstream, status: response.status } },
     );
