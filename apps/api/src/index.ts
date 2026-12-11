@@ -1,6 +1,7 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
+import { CACHE_TTL } from "./constants";
 import type { Bindings, Env } from "./lib/env";
 import { logRequestError } from "./lib/error-logging";
 import { jsonError } from "./lib/http";
@@ -17,6 +18,7 @@ import { statusRoutes } from "./routes/status";
 
 export function createApp() {
   const app = new OpenAPIHono<Env>();
+  let openApiJson: string | undefined;
 
   app.onError((err, c) => {
     logRequestError(c, err, "Unhandled API error", { status: 500 });
@@ -50,7 +52,7 @@ export function createApp() {
     }),
   );
 
-  // doc31 serves the document itself. Describe that route alongside the API operations.
+  // The spec describes its own route alongside the API operations.
   app.openAPIRegistry.registerPath({
     method: "get",
     path: "/openapi.json",
@@ -62,11 +64,30 @@ export function createApp() {
         description: "OpenAPI 3.1 document",
         content: {
           "application/json": {
-            schema: { $ref: "https://spec.openapis.org/oas/3.1/schema/2022-10-07" },
+            schema: { type: "object" },
           },
         },
       },
     },
+  });
+
+  app.get("/openapi.json", (c) => {
+    // The document only changes on deploy, so build it once per isolate.
+    openApiJson ??= JSON.stringify(
+      app.getOpenAPI31Document({
+        openapi: "3.1.0",
+        info: {
+          title: "Rail Radar API",
+          version: "1.0.0",
+          description:
+            "European railway stations, live train boards, lines, operators and provider statistics.",
+        },
+      }),
+    );
+    return c.body(openApiJson, 200, {
+      "Content-Type": "application/json",
+      "Cache-Control": CACHE_TTL.OPENAPI,
+    });
   });
 
   return app
@@ -80,16 +101,7 @@ export function createApp() {
     .route("/stations", stationStatsRoutes)
     .route("/stations", stationLinesRoutes)
     .route("/analytics", analyticsRoutes)
-    .route("/status", statusRoutes)
-    .doc31("/openapi.json", {
-      openapi: "3.1.0",
-      info: {
-        title: "Rail Radar API",
-        version: "1.0.0",
-        description:
-          "European railway stations, live train boards, lines, operators and provider statistics.",
-      },
-    });
+    .route("/status", statusRoutes);
 }
 
 export const app = createApp();

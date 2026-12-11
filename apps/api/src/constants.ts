@@ -7,6 +7,7 @@ export const CACHE_TTL = {
   GEOJSON: "public, max-age=86400, stale-while-revalidate=3600",
   OPERATORS: "public, max-age=86400, stale-while-revalidate=3600",
   LINES: "public, max-age=86400",
+  OPENAPI: "public, max-age=3600",
 } as const;
 
 export const FETCH_TIMEOUT_MS = 12_000;

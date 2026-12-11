@@ -116,14 +116,12 @@ describe("GET /stations/search", () => {
     await request("/stations/search?q=roma");
     const [key] = cachedKeys("search-cache");
     const cache = await caches.open("search-cache");
-    await cache.put(
-      key!,
-      jsonResponse([{ id: "CACHED" }], { headers: { "Cache-Control": CACHE_TTL.SEARCH } }),
-    );
+    const cached = [{ id: "CACHED", name: "Cached", type: "rail", importance: 1 }];
+    await cache.put(key!, jsonResponse(cached, { headers: { "Cache-Control": CACHE_TTL.SEARCH } }));
 
     const { response } = await request("/stations/search?q=roma");
 
-    expect(await response.json()).toEqual([{ id: "CACHED" }]);
+    expect(await response.json()).toEqual(cached);
   });
 
   it("bypasses the cache for authorized requests", async () => {

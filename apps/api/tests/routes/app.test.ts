@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { CACHE_TTL } from "../../src/constants";
 import { app } from "../../src/index";
 import { request } from "../helpers/app";
 
@@ -83,6 +84,8 @@ describe("GET /openapi.json", () => {
     const { response } = await request("/openapi.json");
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("application/json");
+    expect(response.headers.get("Cache-Control")).toBe(CACHE_TTL.OPENAPI);
     expect(await response.json()).toMatchObject({
       openapi: "3.1.0",
       paths: {
