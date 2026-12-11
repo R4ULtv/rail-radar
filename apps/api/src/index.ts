@@ -1,4 +1,3 @@
-import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
@@ -71,8 +70,7 @@ export function createApp() {
         description:
           "This specification currently covers station visit statistics. See GET / for the endpoint directory.",
       },
-    })
-    .get("/docs", swaggerUI({ url: "/openapi.json", version: "5.36.0" }));
+    });
 }
 
 export const app = createApp();

@@ -15,7 +15,7 @@ describe("GET /", () => {
   });
 });
 
-describe("API documentation", () => {
+describe("GET /openapi.json", () => {
   it("publishes the station stats contract at its mounted path", async () => {
     const { response } = await request("/openapi.json");
 
@@ -52,14 +52,6 @@ describe("API documentation", () => {
         },
       },
     });
-  });
-
-  it("serves Swagger UI configured for the local specification", async () => {
-    const { response } = await request("/docs");
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get("Content-Type")).toContain("text/html");
-    expect(await response.text()).toContain('url: "/openapi.json"');
   });
 });
 

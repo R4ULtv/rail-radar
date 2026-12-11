@@ -12,7 +12,6 @@
     "build": "cf build"
   },
   "dependencies": {
-    "@hono/swagger-ui": "^0.6.3",
     "@hono/zod-openapi": "^1.6.4",
     "@repo/data": "workspace:*",
     "hono": "^4.13.24",
