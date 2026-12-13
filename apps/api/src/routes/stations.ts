@@ -405,10 +405,11 @@ export const stationsRoutes = createApiRouter()
       }
 
       // During an outage a board from the last few minutes beats an error. Its timestamp shows
-      // its age, and the failure is still recorded above.
+      // its age, and the failure is still recorded above. It stays out of the response cache,
+      // so the next request tries the provider again and sees its recovery at once.
       if (isTransientStatus(status)) {
         const stale = await readStaleBoard<TrainBoard>(id, type);
-        if (stale) return c.json(stale, 200);
+        if (stale) return c.json(stale, 200, { "Cache-Control": "no-store" });
       }
       return jsonError(c, message, status);
     },

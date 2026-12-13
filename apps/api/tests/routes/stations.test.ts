@@ -703,6 +703,9 @@ describe("GET /stations/:id", () => {
         blobs: ["irail", "live", "error", "departures", BE_STATION, "be"],
       }),
     );
+    // The next request tries the provider again instead of getting this board from the cache.
+    expect(response.headers.get("Cache-Control")).toMatch(/^no-store\b/);
+    expect(cachedKeys("stations-cache")).toEqual([]);
   });
 
   it("does not hide request errors behind an older board", async () => {
