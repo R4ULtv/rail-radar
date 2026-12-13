@@ -5,10 +5,10 @@ import { FETCH_TIMEOUT_MS } from "./constants";
 export const INFOTABULE_ORIGIN = "https://www.spravazeleznic.cz";
 
 /**
- * Správa železnic's firewall rejects requests from outside the EU, and Cloudflare serves many
- * of our users (and crawlers) from US and UK data centers. This object is created in the EU
+ * Správa železnic's firewall rejects requests from outside the EU, and Cloudflare serves
+ * visitors outside the EU from data centers there. This object is created in the EU
  * jurisdiction, so its Infotabule requests leave Cloudflare from an EU data center wherever the
- * API request arrived.
+ * API request arrived. EU visitors skip it: their requests already leave from the EU.
  */
 export class CzechEgress extends DurableObject<Cloudflare.Env> {
   override async fetch(request: Request): Promise<Response> {
@@ -35,7 +35,8 @@ export function czechFetch(): FetchLike {
   } catch {
     // Local workerd (dev server and tests) implements no jurisdictions and runs everything here.
   }
-  // One object handles every board: requests only wait on I/O, so they run concurrently.
+  // One object handles the boards of visitors outside the EU: requests only wait on I/O, so
+  // they run concurrently.
   const stub = eu.getByName("infotabule");
   return (url, init) => stub.fetch(url, init);
 }

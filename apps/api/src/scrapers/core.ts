@@ -30,6 +30,15 @@ export class ScraperError extends Error {
   }
 }
 
+/** What a scraper may know about the request it serves. Probes run without one. */
+export interface ScrapeContext {
+  /**
+   * The visitor is in an EU country, so Cloudflare almost always serves them from an EU data
+   * center and the Worker's own requests leave from there.
+   */
+  inEU?: boolean;
+}
+
 export interface ScrapeResult {
   trains: Train[];
   info: string | null;

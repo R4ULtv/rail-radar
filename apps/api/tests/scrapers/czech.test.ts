@@ -254,6 +254,43 @@ describe("Czech station boards", () => {
     });
   });
 
+  it("requests the board directly for EU visitors, whose requests already leave from the EU", async () => {
+    fetchMock.on(BOARD, textResponse(board()));
+    egressFetch.calls = 0;
+    const result = await scrapeCzechTrains("CZ5453613", "departures", undefined, { inEU: true });
+    expect(result.trains).toHaveLength(1);
+    expect(fetchMock.requests).toHaveLength(1);
+    expect(egressFetch.calls).toBe(0);
+  });
+
+  it("retries a firewall rejection of an EU visitor's request through the EU egress", async () => {
+    fetchMock.once(BOARD, textResponse(wafRejected)).on(BOARD, textResponse(board()));
+    egressFetch.calls = 0;
+    const result = await scrapeCzechTrains("CZ5453613", "departures", undefined, { inEU: true });
+    expect(result.trains).toHaveLength(1);
+    expect(fetchMock.requests).toHaveLength(2);
+    expect(egressFetch.calls).toBe(1);
+  });
+
+  it("retries a temporary outage for an EU visitor directly", async () => {
+    fetchMock.once(BOARD, textResponse(temporarilyUnavailable)).on(BOARD, textResponse(board()));
+    egressFetch.calls = 0;
+    await scrapeCzechTrains("CZ5453613", "departures", undefined, { inEU: true });
+    expect(fetchMock.requests).toHaveLength(2);
+    expect(egressFetch.calls).toBe(0);
+  });
+
+  it.each([
+    ["an EU visitor directly", { isEUCountry: "1" }, 0],
+    ["other visitors through the EU egress", {}, 1],
+  ] as const)("serves %s", async (_visitor, cf, egressCalls) => {
+    fetchMock.on(PRAGUE_BOARD, textResponse(board()));
+    egressFetch.calls = 0;
+    const { response } = await request("/stations/CZ5457076", { cf } as RequestInit);
+    expect(response.status).toBe(200);
+    expect(egressFetch.calls).toBe(egressCalls);
+  });
+
   it("returns an empty board with a note for a station without electronic information", async () => {
     fetchMock.on(
       BOARD,

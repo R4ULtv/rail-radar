@@ -369,7 +369,9 @@ export const stationsRoutes = createApiRouter()
       let status: ScraperErrorStatus;
       let message: string;
       try {
-        const { trains, info, timing } = await scraper(id, type, c.env);
+        const { trains, info, timing } = await scraper(id, type, c.env, {
+          inEU: c.req.raw.cf?.isEUCountry === "1",
+        });
         recordMetric("success", 200, timing.fetchMs);
 
         const board: TrainBoard = {
