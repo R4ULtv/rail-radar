@@ -39,7 +39,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.20.8",
     "bits-ui": "^2.24.1",
-    "cf": "1.0.0",
+    "cf": "1.1.0",
     "cn": "^0.5.2",
     "shadcn-svelte": "^1.8.2",
     "svelte-check": "^4.8.0",
