@@ -196,7 +196,7 @@ async function getCachedPolandData<T>(
   freshMs: number,
   staleMs: number,
   load: () => Promise<{ data: T; fetchMs: number }>,
-): Promise<{ data: T; fetchMs: number }> {
+): Promise<{ data: T; fetchMs: number | null }> {
   const url = `${POLAND_CACHE_KEY_PREFIX}/${key}`;
   let cache: Cache | undefined;
   let cached: PolandCacheEntry<T> | undefined;
@@ -209,7 +209,8 @@ async function getCachedPolandData<T>(
   }
 
   const now = Date.now();
-  if (cached && cached.freshUntil > now) return { data: cached.data, fetchMs: 0 };
+  // No upstream request was made, so there is no latency to report.
+  if (cached && cached.freshUntil > now) return { data: cached.data, fetchMs: null };
 
   async function store(entry: PolandCacheEntry<T>) {
     const maxAge = Math.ceil((entry.staleUntil - Date.now()) / 1000);
@@ -492,7 +493,7 @@ async function getPolandData(
 ): Promise<{
   operationsData: PolandOperationResponse;
   schedulesData: PolandScheduleResponse;
-  fetchMs: number;
+  fetchMs: number | null;
 }> {
   const operationsUrl = buildPolandUrl("/operations", {
     stations: stationNumber,

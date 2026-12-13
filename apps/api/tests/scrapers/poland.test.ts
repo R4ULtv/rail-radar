@@ -755,6 +755,16 @@ describe("scrapePolandTrains", () => {
       expect(fetchMock.requests).toHaveLength(2);
     });
 
+    it("reports no fetch time for a cache hit, so it stays out of latency metrics", async () => {
+      serve([operation()]);
+
+      const first = await scrape(STATION_ID, "departures", ENV);
+      const second = await scrape(STATION_ID, "arrivals", ENV);
+
+      expect(first.timing.fetchMs).toBeGreaterThanOrEqual(0);
+      expect(second.timing.fetchMs).toBeNull();
+    });
+
     it("keeps stations cached independently", async () => {
       serve([]);
 

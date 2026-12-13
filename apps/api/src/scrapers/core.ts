@@ -2,7 +2,8 @@ import type { ContentfulStatusCode, SuccessStatusCode } from "hono/utils/http-st
 import type { Train } from "@repo/data";
 
 export interface ScraperTiming {
-  fetchMs: number;
+  /** Time spent on upstream requests, or null when the board came from a cache without one. */
+  fetchMs: number | null;
 }
 
 export interface ScraperUpstream {
