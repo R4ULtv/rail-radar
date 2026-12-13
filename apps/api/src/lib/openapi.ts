@@ -52,12 +52,18 @@ export function queryParams<T extends z.ZodObject>(schema: T) {
     .pipe(schema);
 }
 
-/** A numeric query parameter, validated and documented by the number schema it wraps. */
-export function queryNumber<T extends z.ZodType>(schema: T) {
-  return z.preprocess(
-    (value) => (typeof value === "string" ? (value.trim() ? Number(value) : Number.NaN) : value),
-    schema,
-  );
+const strictNumber = (value: string) => (value.trim() ? Number(value) : Number.NaN);
+
+/**
+ * A numeric query parameter, validated and documented by the number schema it wraps. `parse`
+ * reads the string, strictly by default; an endpoint that always accepted `parseFloat` input
+ * such as `960px` can keep doing so.
+ */
+export function queryNumber<T extends z.ZodType>(
+  schema: T,
+  parse: (value: string) => number = strictNumber,
+) {
+  return z.preprocess((value) => (typeof value === "string" ? parse(value) : value), schema);
 }
 
 /** A comma-separated list such as ?country=it,ch: trimmed, lowercased, empty when omitted. */

@@ -35,6 +35,11 @@ const bboxError = "Invalid bbox. Must be west,south,east,north.";
 const coordinatesError = "Invalid coordinates.";
 const zoomError = "Invalid zoom level.";
 
+// Numbers are read as they always were, so existing image URLs keep working: leading digits
+// count (w=960px) and zoom and dimensions drop their fraction (zoom=15.7 is 15).
+const float = Number.parseFloat;
+const integer = (value: string) => Number.parseInt(value, 10);
+
 const degrees = (limit: number, error: string) =>
   z.number({ error }).min(-limit, error).max(limit, error);
 const dimension = (description: string) =>
@@ -44,19 +49,20 @@ const dimension = (description: string) =>
       .int(dimensionsError)
       .min(1, dimensionsError)
       .max(MAX_DIMENSION, dimensionsError),
+    integer,
   )
     .optional()
     .describe(description);
 
 const mapQuery = queryParams(
   z
+    // Issues follow key order, and a bad size is reported before anything else.
     .object({
+      w: dimension("Width in pixels. Defaults to 960 for a viewport or 1280 for a marker."),
+      h: dimension("Height in pixels. Defaults to 412 for a viewport or 256 for a marker."),
       bbox: z
         .preprocess(
-          (value) =>
-            typeof value === "string"
-              ? value.split(",").map((part) => (part.trim() ? Number(part) : Number.NaN))
-              : value,
+          (value) => (typeof value === "string" ? value.split(",").map(float) : value),
           z
             .tuple(
               [
@@ -77,19 +83,18 @@ const mapQuery = queryParams(
           maxItems: 4,
           param: { style: "form", explode: false },
         }),
-      lat: queryNumber(degrees(90, coordinatesError))
+      lat: queryNumber(degrees(90, coordinatesError), float)
         .optional()
         .describe("Station latitude, required without bbox"),
-      lng: queryNumber(degrees(180, coordinatesError))
+      lng: queryNumber(degrees(180, coordinatesError), float)
         .optional()
         .describe("Station longitude, required without bbox"),
       zoom: queryNumber(
         z.number({ error: zoomError }).int(zoomError).min(0, zoomError).max(22, zoomError),
+        integer,
       )
         .default(15)
         .describe("Zoom for a station marker"),
-      w: dimension("Width in pixels. Defaults to 960 for a viewport or 1280 for a marker."),
-      h: dimension("Height in pixels. Defaults to 412 for a viewport or 256 for a marker."),
     })
     .superRefine(({ bbox, lat, lng }, ctx) => {
       if (!bbox && (lat === undefined || lng === undefined)) {
