@@ -1,6 +1,6 @@
 import { COUNTRY_CODES, getCountry, type CountryCode } from "@repo/data/countries";
 
-import type { ScrapeResult } from "./core";
+import type { ScrapeContext, ScrapeResult } from "./core";
 
 import { scrapeBelgiumTrains } from "./belgium";
 import { scrapeFinlandTrains } from "./finland";
@@ -25,6 +25,7 @@ export type ScrapeFn = (
   stationId: string,
   type?: "arrivals" | "departures",
   env?: Record<string, unknown>,
+  context?: ScrapeContext,
 ) => Promise<ScrapeResult>;
 
 const scrapers: Partial<Record<CountryCode, ScrapeFn>> = {

@@ -1,72 +1,27 @@
-import { cache } from "hono/cache";
+import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import { cache } from "hono/cache";
 
 import { CACHE_TTL } from "../constants";
-import { factory, type Env } from "../lib/env";
+import type { Env } from "../lib/env";
 import { logRequestError } from "../lib/error-logging";
 import { jsonError } from "../lib/http";
+import {
+  createApiRouter,
+  errorResponse,
+  internalError,
+  queryNumber,
+  queryParams,
+  rateLimited,
+} from "../lib/openapi";
 import { rateLimit } from "../middleware/rate-limit";
 
 const MAPBOX_STYLE = "https://api.mapbox.com/styles/v1/mapbox/dark-v11/static";
 const STATION_ICON_URL = "https://www.railradar24.com/assets/maps/station-icon.png";
 const MAX_DIMENSION = 1280;
 
-function parseDimensions(w: string | undefined, h: string | undefined, defaults: [number, number]) {
-  const width = Number.parseInt(w ?? String(defaults[0]), 10);
-  const height = Number.parseInt(h ?? String(defaults[1]), 10);
-
-  return { width, height };
-}
-
-function validDimensions(width: number, height: number) {
-  return width >= 1 && width <= MAX_DIMENSION && height >= 1 && height <= MAX_DIMENSION;
-}
-
-function parseBbox(value: string): [number, number, number, number] | null {
-  const parts = value.split(",").map((part) => Number.parseFloat(part));
-  if (parts.length !== 4 || parts.some((part) => !Number.isFinite(part))) {
-    return null;
-  }
-
-  const [west, south, east, north] = parts as [number, number, number, number];
-  if (west < -180 || west > 180 || east < -180 || east > 180) {
-    return null;
-  }
-  if (south < -90 || south > 90 || north < -90 || north > 90) {
-    return null;
-  }
-  if (west >= east || south >= north) {
-    return null;
-  }
-
-  return [west, south, east, north];
-}
-
 function buildMapboxUrl(path: string, size: string, token: string, extra = "") {
   return `${MAPBOX_STYLE}/${path}/${size}@2x.webp?attribution=false&logo=false${extra}&access_token=${token}`;
-}
-
-/** Key the rendered image, ignoring parameter order, unused parameters and numeric spelling. */
-function staticMapCacheKey(c: Context<Env>): string {
-  const url = new URL(c.req.url);
-  const bbox = c.req.query("bbox");
-  const { width, height } = parseDimensions(
-    c.req.query("w"),
-    c.req.query("h"),
-    bbox ? [960, 412] : [1280, 256],
-  );
-  const params = new URLSearchParams();
-  if (bbox) {
-    params.set("bbox", parseBbox(bbox)?.join(",") ?? bbox);
-  } else {
-    params.set("lat", String(Number.parseFloat(c.req.query("lat") ?? "")));
-    params.set("lng", String(Number.parseFloat(c.req.query("lng") ?? "")));
-    params.set("zoom", String(Number.parseInt(c.req.query("zoom") ?? "15", 10)));
-  }
-  params.set("w", String(width));
-  params.set("h", String(height));
-  url.search = params.toString();
-  return url.toString();
 }
 
 function mapImageResponse(res: Response) {
@@ -75,103 +30,191 @@ function mapImageResponse(res: Response) {
   });
 }
 
-export const mapRoutes = factory.createApp().get(
-  "/static",
-  rateLimit,
-  cache({
-    cacheName: "static-map-webp-cache",
-    cacheControl: CACHE_TTL.STATIC_MAP,
-    keyGenerator: staticMapCacheKey,
-  }),
-  async (c) => {
-    const bbox = c.req.query("bbox");
-    const token = c.env.MAPBOX_TOKEN;
+const dimensionsError = "Invalid dimensions. Max 1280x1280.";
+const bboxError = "Invalid bbox. Must be west,south,east,north.";
+const coordinatesError = "Invalid coordinates.";
+const zoomError = "Invalid zoom level.";
 
-    let mapboxUrl: string;
+// Numbers are read as they always were, so existing image URLs keep working: leading digits
+// count (w=960px) and zoom and dimensions drop their fraction (zoom=15.7 is 15).
+const float = Number.parseFloat;
+const integer = (value: string) => Number.parseInt(value, 10);
 
-    if (bbox) {
-      const { width, height } = parseDimensions(c.req.query("w"), c.req.query("h"), [960, 412]);
+const degrees = (limit: number, error: string) =>
+  z.number({ error }).min(-limit, error).max(limit, error);
+const dimension = (description: string) =>
+  queryNumber(
+    z
+      .number({ error: dimensionsError })
+      .int(dimensionsError)
+      .min(1, dimensionsError)
+      .max(MAX_DIMENSION, dimensionsError),
+    integer,
+  )
+    .optional()
+    .describe(description);
 
-      if (!validDimensions(width, height)) {
-        return jsonError(c, "Invalid dimensions. Max 1280x1280.", 400);
+const mapQuery = queryParams(
+  z
+    // Issues follow key order, and a bad size is reported before anything else.
+    .object({
+      w: dimension("Width in pixels. Defaults to 960 for a viewport or 1280 for a marker."),
+      h: dimension("Height in pixels. Defaults to 412 for a viewport or 256 for a marker."),
+      bbox: z
+        .preprocess(
+          (value) => (typeof value === "string" ? value.split(",").map(float) : value),
+          z
+            .tuple(
+              [
+                degrees(180, bboxError),
+                degrees(90, bboxError),
+                degrees(180, bboxError),
+                degrees(90, bboxError),
+              ],
+              { error: bboxError },
+            )
+            .refine(([west, south, east, north]) => west < east && south < north, bboxError),
+        )
+        .optional()
+        .openapi({
+          description:
+            "Viewport as west,south,east,north. Takes precedence over lat, lng and zoom.",
+          minItems: 4,
+          maxItems: 4,
+          param: { style: "form", explode: false },
+        }),
+      lat: queryNumber(degrees(90, coordinatesError), float)
+        .optional()
+        .describe("Station latitude, required without bbox"),
+      lng: queryNumber(degrees(180, coordinatesError), float)
+        .optional()
+        .describe("Station longitude, required without bbox"),
+      zoom: queryNumber(
+        z.number({ error: zoomError }).int(zoomError).min(0, zoomError).max(22, zoomError),
+        integer,
+      )
+        .default(15)
+        .describe("Zoom for a station marker"),
+    })
+    .superRefine(({ bbox, lat, lng }, ctx) => {
+      if (!bbox && (lat === undefined || lng === undefined)) {
+        ctx.addIssue({ code: "custom", message: coordinatesError });
       }
-
-      const parsedBbox = parseBbox(bbox);
-      if (!parsedBbox) {
-        return jsonError(c, "Invalid bbox. Must be west,south,east,north.", 400);
-      }
-
-      mapboxUrl = buildMapboxUrl(
-        `[${parsedBbox.join(",")}]`,
-        `${width}x${height}`,
-        token,
-        "&padding=40",
-      );
-    } else {
-      const { width, height } = parseDimensions(c.req.query("w"), c.req.query("h"), [1280, 256]);
-
-      if (!validDimensions(width, height)) {
-        return jsonError(c, "Invalid dimensions. Max 1280x1280.", 400);
-      }
-
-      const lat = Number.parseFloat(c.req.query("lat") ?? "");
-      const lng = Number.parseFloat(c.req.query("lng") ?? "");
-      const zoom = Number.parseInt(c.req.query("zoom") ?? "15", 10);
-
-      if (
-        Number.isNaN(lat) ||
-        Number.isNaN(lng) ||
-        lat < -90 ||
-        lat > 90 ||
-        lng < -180 ||
-        lng > 180
-      ) {
-        return jsonError(c, "Invalid coordinates.", 400);
-      }
-      if (Number.isNaN(zoom) || zoom < 0 || zoom > 22) {
-        return jsonError(c, "Invalid zoom level.", 400);
-      }
-
-      const marker = `url-${encodeURIComponent(STATION_ICON_URL)}(${lng},${lat})`;
-      mapboxUrl = buildMapboxUrl(`${marker}/${lng},${lat},${zoom},0`, `${width}x${height}`, token);
-    }
-
-    if (c.req.method === "HEAD") {
-      return new Response(null, {
-        headers: { "Content-Type": "image/webp", "Cache-Control": CACHE_TTL.STATIC_MAP },
-      });
-    }
-
-    // Cache hits skip this handler. Each upstream request uses one allowance per IP.
-    const { success } = await c.env.MAP_GENERATION_RATE_LIMITER.limit({
-      key: `static-map:${c.get("clientIp")}`,
-    });
-    if (!success) {
-      return c.json(
-        { error: "Too many map images requested. Please wait a minute and try again." },
-        429,
-        {
-          "Retry-After": "60",
-          "Cache-Control": "no-store",
-        },
-      );
-    }
-
-    const response = await fetch(mapboxUrl);
-    if (!response.ok) {
-      logRequestError(
-        c,
-        new Error("Mapbox static image request failed"),
-        "Map image request failed",
-        {
-          status: 502,
-          provider: "mapbox",
-          upstreamStatus: response.status,
-        },
-      );
-      return jsonError(c, "Failed to fetch map image.", 502);
-    }
-
-    return mapImageResponse(response);
-  },
+    }),
 );
+
+/** The image a valid query describes: a padded viewport, or a marker on one station. */
+function resolveMap({ bbox, lat, lng, zoom, w, h }: z.output<typeof mapQuery>) {
+  if (bbox) {
+    return { mode: "viewport" as const, bounds: bbox, width: w ?? 960, height: h ?? 412 };
+  }
+  // superRefine requires lat and lng without a bbox.
+  return {
+    mode: "marker" as const,
+    latitude: lat!,
+    longitude: lng!,
+    level: zoom,
+    width: w ?? 1280,
+    height: h ?? 256,
+  };
+}
+
+/** Key only the rendered image. Invalid requests never populate the cache. */
+function staticMapCacheKey(c: Context<Env>): string {
+  const parsed = mapQuery.safeParse(c.req.query());
+  if (!parsed.success) return c.req.url;
+  const map = resolveMap(parsed.data);
+  const params = new URLSearchParams();
+  if (map.mode === "viewport") {
+    params.set("bbox", map.bounds.join(","));
+  } else {
+    params.set("lat", String(map.latitude));
+    params.set("lng", String(map.longitude));
+    params.set("zoom", String(map.level));
+  }
+  params.set("w", String(map.width));
+  params.set("h", String(map.height));
+  const url = new URL(c.req.url);
+  url.search = params.toString();
+  return url.toString();
+}
+
+const route = createRoute({
+  method: "get",
+  path: "/static",
+  operationId: "getStaticMap",
+  tags: ["Maps"],
+  summary: "Render a map of a viewport or station marker",
+  description: "A HEAD request returns the image headers without generating an image.",
+  request: { query: mapQuery },
+  responses: {
+    200: {
+      description: "Static map image",
+      content: { "image/webp": { schema: { type: "string", format: "binary" } } },
+    },
+    400: errorResponse("Invalid viewport, coordinates, zoom or dimensions"),
+    429: rateLimited,
+    500: internalError,
+    502: errorResponse("Upstream map request failed"),
+  },
+  middleware: [
+    rateLimit,
+    cache({
+      cacheName: "static-map-webp-cache",
+      cacheControl: CACHE_TTL.STATIC_MAP,
+      keyGenerator: staticMapCacheKey,
+    }),
+  ] as const,
+});
+
+export const mapRoutes = createApiRouter().openapi(route, async (c) => {
+  const map = resolveMap(c.req.valid("query"));
+  const size = `${map.width}x${map.height}`;
+  const token = c.env.MAPBOX_TOKEN;
+  let mapboxUrl: string;
+  if (map.mode === "viewport") {
+    mapboxUrl = buildMapboxUrl(`[${map.bounds.join(",")}]`, size, token, "&padding=40");
+  } else {
+    const center = `${map.longitude},${map.latitude}`;
+    const marker = `url-${encodeURIComponent(STATION_ICON_URL)}(${center})`;
+    mapboxUrl = buildMapboxUrl(`${marker}/${center},${map.level},0`, size, token);
+  }
+
+  if (c.req.method === "HEAD") {
+    return new Response(null, {
+      headers: { "Content-Type": "image/webp", "Cache-Control": CACHE_TTL.STATIC_MAP },
+    });
+  }
+
+  // Cache hits skip this handler. Each upstream request uses one allowance per IP.
+  const { success } = await c.env.MAP_GENERATION_RATE_LIMITER.limit({
+    key: `static-map:${c.get("clientIp")}`,
+  });
+  if (!success) {
+    return c.json(
+      { error: "Too many map images requested. Please wait a minute and try again." },
+      429,
+      {
+        "Retry-After": "60",
+        "Cache-Control": "no-store",
+      },
+    );
+  }
+
+  const response = await fetch(mapboxUrl);
+  if (!response.ok) {
+    logRequestError(
+      c,
+      new Error("Mapbox static image request failed"),
+      "Map image request failed",
+      {
+        status: 502,
+        provider: "mapbox",
+        upstreamStatus: response.status,
+      },
+    );
+    return jsonError(c, "Failed to fetch map image.", 502);
+  }
+
+  return mapImageResponse(response);
+});

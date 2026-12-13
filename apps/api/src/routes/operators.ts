@@ -1,41 +1,21 @@
-import { cache } from "hono/cache";
-
-import { COUNTRY_CODES } from "@repo/data/countries";
+import { createRoute, z } from "@hono/zod-openapi";
 import {
   operatorBySlug,
   operators,
   type Operator,
   type OperatorCountry,
-  type OperatorType,
-  type ServiceType,
 } from "@repo/data/operators";
+import { cache } from "hono/cache";
 
 import { CACHE_TTL } from "../constants";
-import { factory } from "../lib/env";
-import { jsonError, parseFilterList, validateFilter } from "../lib/http";
-
-const OPERATOR_COUNTRIES = [
-  "international",
-  ...COUNTRY_CODES,
-] as const satisfies readonly OperatorCountry[];
-const OPERATOR_TYPES = [
-  "passenger",
-  "freight",
-  "metro",
-  "light-rail",
-] as const satisfies readonly OperatorType[];
-const SERVICE_TYPES = [
-  "high-speed",
-  "intercity",
-  "regional",
-  "commuter",
-  "night-train",
-  "international",
-  "scenic",
-  "intermodal",
-  "wagonload",
-  "block-train",
-] as const satisfies readonly ServiceType[];
+import { jsonError } from "../lib/http";
+import { createApiRouter, csvList, errorResponse, jsonResponse, queryParams } from "../lib/openapi";
+import {
+  OPERATOR_COUNTRIES,
+  OPERATOR_TYPES,
+  operatorSchema,
+  SERVICE_TYPES,
+} from "../schemas/operators";
 
 function matchesOperatorQuery(operator: Operator, query: string): boolean {
   const normalizedQuery = query.toLowerCase();
@@ -49,92 +29,99 @@ function matchesOperatorQuery(operator: Operator, query: string): boolean {
   ].some((value) => value?.toLowerCase().includes(normalizedQuery));
 }
 
-export const operatorsRoutes = factory
-  .createApp()
-  .get(
-    "/",
-    cache({
-      cacheName: "operators-cache",
-      cacheControl: CACHE_TTL.OPERATORS,
+function filterList<T extends string>(name: string, values: readonly T[], description: string) {
+  const error = `Invalid ${name}. Must be one of: ${values.join(", ")}`;
+  return csvList(z.enum(values, { error }), description);
+}
+
+const operatorCache = cache({ cacheName: "operators-cache", cacheControl: CACHE_TTL.OPERATORS });
+export const operatorsRoutes = createApiRouter()
+  .openapi(
+    createRoute({
+      method: "get",
+      path: "/",
+      operationId: "listOperators",
+      tags: ["Operators"],
+      summary: "List train operators",
+      middleware: [operatorCache],
+      request: {
+        query: queryParams(
+          z.object({
+            q: z.string().optional().describe("Search operator names and metadata"),
+            country: filterList("country", OPERATOR_COUNTRIES, "Countries served"),
+            origin: filterList("origin", OPERATOR_COUNTRIES, "Country of origin"),
+            type: filterList("type", OPERATOR_TYPES, "Operator types"),
+            serviceType: filterList("serviceType", SERVICE_TYPES, "Service types"),
+          }),
+        ),
+      },
+      responses: {
+        200: jsonResponse(
+          "Matching operators",
+          z.object({ count: z.number(), operators: z.array(operatorSchema) }),
+        ),
+        400: errorResponse("Invalid operator filter"),
+      },
     }),
     (c) => {
-      const countriesResult = validateFilter(
-        "country",
-        parseFilterList(c.req.query("country")),
-        OPERATOR_COUNTRIES,
-      );
-      if (countriesResult.error) return jsonError(c, countriesResult.error, 400);
-
-      const originResult = validateFilter(
-        "origin",
-        parseFilterList(c.req.query("origin")),
-        OPERATOR_COUNTRIES,
-      );
-      if (originResult.error) return jsonError(c, originResult.error, 400);
-
-      const operatorTypesResult = validateFilter(
-        "type",
-        parseFilterList(c.req.query("type")),
-        OPERATOR_TYPES,
-      );
-      if (operatorTypesResult.error) return jsonError(c, operatorTypesResult.error, 400);
-
-      const serviceTypesResult = validateFilter(
-        "serviceType",
-        parseFilterList(c.req.query("serviceType")),
-        SERVICE_TYPES,
-      );
-      if (serviceTypesResult.error) return jsonError(c, serviceTypesResult.error, 400);
-
-      const query = c.req.query("q")?.trim();
+      const {
+        country: countries,
+        origin: origins,
+        type: types,
+        serviceType: services,
+        q,
+      } = c.req.valid("query");
+      const query = q?.trim();
       const filtered = operators.filter((operator) => {
         if (query && !matchesOperatorQuery(operator, query)) return false;
         if (
-          countriesResult.values.length > 0 &&
-          !countriesResult.values.some((country) => operator.countries.includes(country))
+          countries.length > 0 &&
+          !countries.some((country) => operator.countries.includes(country))
         ) {
           return false;
         }
-        if (
-          originResult.values.length > 0 &&
-          !originResult.values.includes(operator.countries[0] as OperatorCountry)
-        ) {
+        if (origins.length > 0 && !origins.includes(operator.countries[0] as OperatorCountry)) {
           return false;
         }
-        if (
-          operatorTypesResult.values.length > 0 &&
-          !operatorTypesResult.values.some((type) => operator.operatorTypes.includes(type))
-        ) {
+        if (types.length > 0 && !types.some((type) => operator.operatorTypes.includes(type))) {
           return false;
         }
-        if (
-          serviceTypesResult.values.length > 0 &&
-          !serviceTypesResult.values.some((type) => operator.serviceTypes.includes(type))
-        ) {
+        if (services.length > 0 && !services.some((type) => operator.serviceTypes.includes(type))) {
           return false;
         }
         return true;
       });
 
-      return c.json({
-        count: filtered.length,
-        operators: filtered,
-      });
+      return c.json(
+        {
+          count: filtered.length,
+          operators: filtered,
+        },
+        200,
+      );
     },
   )
-  .get(
-    "/:slug",
-    cache({
-      cacheName: "operators-cache",
-      cacheControl: CACHE_TTL.OPERATORS,
+  .openapi(
+    createRoute({
+      method: "get",
+      path: "/{slug}",
+      operationId: "getOperator",
+      tags: ["Operators"],
+      summary: "Get an operator by slug",
+      middleware: [operatorCache],
+      request: { params: z.object({ slug: z.string().openapi({ example: "trenitalia" }) }) },
+      responses: {
+        200: jsonResponse("Operator details", operatorSchema),
+        404: errorResponse("Unknown operator slug"),
+      },
     }),
     (c) => {
-      const operator = operatorBySlug.get(c.req.param("slug"));
+      const operator = operatorBySlug.get(c.req.valid("param").slug);
 
       if (!operator) {
         return jsonError(c, "Operator not found.", 404);
       }
 
-      return c.json(operator);
+      return c.json(operator, 200);
     },
   );

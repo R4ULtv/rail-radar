@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stationById, stations } from "@repo/data/stations";
 
 import { CACHE_TTL } from "../../src/constants";
+import { storeStaleBoard } from "../../src/lib/stale-boards";
 import { STATION_STATS_CACHE_CONTROL } from "../../src/lib/top-station-cache";
 import {
   analyticsQueries,
@@ -24,6 +25,8 @@ import { cachedKeys, request } from "../helpers/app";
 // Brussels-South: a rail station served by the iRail scraper.
 const BE_STATION = "BE14001";
 const BE_NAME = "Brussel-Zuid/Bruxelles-Midi";
+const CRAWLER =
+  "meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)";
 
 let fetchMock: FetchMock;
 
@@ -62,7 +65,8 @@ describe("rate limiting", () => {
 
     expect(response.status).toBe(429);
     expect(response.headers.get("Retry-After")).toBe("10");
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    // The cache middleware appends its defaults, but no-store wins and keeps the board out.
+    expect(response.headers.get("Cache-Control")).toMatch(/^no-store\b/);
     expect(await response.json()).toEqual({
       error: "Too many requests. Please wait a moment and try again.",
     });
@@ -116,14 +120,12 @@ describe("GET /stations/search", () => {
     await request("/stations/search?q=roma");
     const [key] = cachedKeys("search-cache");
     const cache = await caches.open("search-cache");
-    await cache.put(
-      key!,
-      jsonResponse([{ id: "CACHED" }], { headers: { "Cache-Control": CACHE_TTL.SEARCH } }),
-    );
+    const cached = [{ id: "CACHED", name: "Cached", type: "rail", importance: 1 }];
+    await cache.put(key!, jsonResponse(cached, { headers: { "Cache-Control": CACHE_TTL.SEARCH } }));
 
     const { response } = await request("/stations/search?q=roma");
 
-    expect(await response.json()).toEqual([{ id: "CACHED" }]);
+    expect(await response.json()).toEqual(cached);
   });
 
   it("bypasses the cache for authorized requests", async () => {
@@ -174,7 +176,8 @@ describe("GET /stations/nearest", () => {
     const { response } = await request(`/stations/nearest?lat=${lat}&lng=${lng}`);
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    // The cache middleware appends its defaults, but no-store wins and keeps the board out.
+    expect(response.headers.get("Cache-Control")).toMatch(/^no-store\b/);
     expect(await response.json()).toMatchObject({
       id: BE_STATION,
       name: BE_NAME,
@@ -308,6 +311,14 @@ describe("GET /stations/trending", () => {
     expect(analyticsQueries(fetchMock)[0]).toContain("AND blob5 = 'it'");
   });
 
+  it("reports an invalid country before an invalid period", async () => {
+    const { response } = await request("/stations/trending/zz?period=year");
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: expect.stringMatching(/^Invalid country/),
+    });
+  });
+
   it("rejects an unknown country", async () => {
     const { response } = await request("/stations/trending/es");
 
@@ -380,6 +391,27 @@ describe("GET /stations/:id/stats", () => {
       period: "month",
       comparison: { percentage: 100, isTopStation: true },
     });
+  });
+
+  it("rejects an unknown period", async () => {
+    const { response } = await request("/stations/CH03000/stats?period=year");
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "Invalid period. Must be one of: hour, day, week, month",
+    });
+    expect(fetchMock.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["period=", "day"],
+    ["period=week&period=day", "week"],
+  ])("reads %s like any query: empty is omitted, the first value wins", async (query, period) => {
+    statsRows([], []);
+
+    const { response } = await request(`/stations/CH03000/stats?${query}`);
+
+    expect(await response.json()).toMatchObject({ period });
   });
 
   it("reports no comparison without visits", async () => {
@@ -534,13 +566,29 @@ describe("GET /stations/:id", () => {
     expect(env.STATION_ANALYTICS.writeDataPoint).not.toHaveBeenCalled();
   });
 
-  it("rejects an invalid board type", async () => {
-    const { response } = await request(`/stations/${BE_STATION}?type=both`);
+  it("rejects an unknown board type without caching or counting it", async () => {
+    const { response, env } = await request(`/stations/${BE_STATION}?type=both`);
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
       error: 'Invalid type. Must be "arrivals" or "departures".',
     });
+    expect(cachedKeys("stations-cache")).toEqual([]);
+    expect(env.STATION_ANALYTICS.writeDataPoint).not.toHaveBeenCalled();
+  });
+
+  it("uses the first board type when repeated", async () => {
+    fetchMock.on("api.irail.be", jsonResponse({ arrivals: { arrival: [] } }));
+
+    const { response, env } = await request(
+      `/stations/${BE_STATION}?type=arrivals&type=departures`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchMock.url().searchParams.get("arrdep")).toBe("arrival");
+    expect(env.STATION_ANALYTICS.writeDataPoint).toHaveBeenCalledWith(
+      expect.objectContaining({ blobs: expect.arrayContaining(["arrivals"]) }),
+    );
   });
 
   it("returns 404 for an unknown station without recording a visit", async () => {
@@ -621,5 +669,117 @@ describe("GET /stations/:id", () => {
       indexes: ["irail"],
     });
     expect(logs.errors()[0]?.error).toMatchObject({ name: "TypeError" });
+  });
+
+  it("keeps the last good board for later fallbacks", async () => {
+    fetchMock.on("api.irail.be", jsonResponse(irailBoard()));
+
+    await request(`/stations/${BE_STATION}`);
+
+    expect(cachedKeys("station-boards-stale")).toEqual([
+      `https://api.railradar24.com/__internal/station-boards/v1/${BE_STATION}/departures`,
+    ]);
+  });
+
+  it("serves the last good board when the provider fails, and still records the failure", async () => {
+    captureLogs();
+    const stale = {
+      id: BE_STATION,
+      name: BE_NAME,
+      geo: { lat: 50.83, lng: 4.33 },
+      timestamp: "2026-03-10T08:58:00.000Z",
+      info: null,
+      trains: [],
+    };
+    await storeStaleBoard(BE_STATION, "departures", stale);
+    fetchMock.on("api.irail.be", textResponse("", { status: 503 }));
+
+    const { response, env } = await request(`/stations/${BE_STATION}`);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(stale);
+    expect(env.PROVIDER_ANALYTICS.writeDataPoint).toHaveBeenCalledWith(
+      expect.objectContaining({
+        blobs: ["irail", "live", "error", "departures", BE_STATION, "be"],
+      }),
+    );
+    // The next request tries the provider again instead of getting this board from the cache.
+    expect(response.headers.get("Cache-Control")).toMatch(/^no-store\b/);
+    expect(cachedKeys("stations-cache")).toEqual([]);
+  });
+
+  it("does not hide request errors behind an older board", async () => {
+    captureLogs();
+    await storeStaleBoard("FR337378", "departures", { trains: [] });
+
+    const { response } = await request("/stations/FR337378");
+
+    expect(response.status).toBe(404);
+  });
+
+  it("logs stations without a provider board as warnings, not provider failures", async () => {
+    const logs = captureLogs();
+
+    const { response, env } = await request("/stations/FR337378");
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "SNCF has no board for this station." });
+    expect(fetchMock.fetch).not.toHaveBeenCalled();
+    expect(env.PROVIDER_ANALYTICS.writeDataPoint).not.toHaveBeenCalled();
+    expect(logs.errors()).toEqual([]);
+    expect(logs.warnings()[0]).toMatchObject({
+      message: "Station has no provider board",
+      stationId: "FR337378",
+      provider: "sncf",
+    });
+  });
+
+  it("never calls the provider for crawlers", async () => {
+    const { response, env } = await request(`/stations/${BE_STATION}`, {
+      headers: { "User-Agent": CRAWLER },
+    });
+
+    expect(response.status).toBe(503);
+    expect(fetchMock.fetch).not.toHaveBeenCalled();
+    expect(env.PROVIDER_ANALYTICS.writeDataPoint).not.toHaveBeenCalled();
+    expect(env.STATION_ANALYTICS.writeDataPoint).not.toHaveBeenCalled();
+    expect(cachedKeys("stations-cache")).toEqual([]);
+  });
+
+  it("gives crawlers the last good board without caching it or counting a visit", async () => {
+    const stale = {
+      id: BE_STATION,
+      name: BE_NAME,
+      geo: { lat: 50.83, lng: 4.33 },
+      timestamp: "2026-03-10T08:58:00.000Z",
+      info: null,
+      trains: [],
+    };
+    await storeStaleBoard(BE_STATION, "departures", stale);
+
+    const { response, env } = await request(`/stations/${BE_STATION}`, {
+      headers: { "User-Agent": CRAWLER },
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(stale);
+    // The cache middleware appends its defaults, but no-store wins and keeps the board out.
+    expect(response.headers.get("Cache-Control")).toMatch(/^no-store\b/);
+    expect(fetchMock.fetch).not.toHaveBeenCalled();
+    expect(env.STATION_ANALYTICS.writeDataPoint).not.toHaveBeenCalled();
+    expect(cachedKeys("stations-cache")).toEqual([]);
+  });
+
+  it("serves crawlers a board people already loaded", async () => {
+    fetchMock.on("api.irail.be", jsonResponse(irailBoard()));
+    await request(`/stations/${BE_STATION}`);
+
+    const { response, env } = await request(`/stations/${BE_STATION}`, {
+      headers: { "User-Agent": CRAWLER },
+    });
+
+    expect(response.status).toBe(200);
+    expect(fetchMock.requests).toHaveLength(1);
+    expect(env.STATION_ANALYTICS.writeDataPoint).not.toHaveBeenCalled();
   });
 });

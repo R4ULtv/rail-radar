@@ -1,8 +1,9 @@
-import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { ContentfulStatusCode, SuccessStatusCode } from "hono/utils/http-status";
 import type { Train } from "@repo/data";
 
 export interface ScraperTiming {
-  fetchMs: number;
+  /** Time spent on upstream requests, or null when the board came from a cache without one. */
+  fetchMs: number | null;
 }
 
 export interface ScraperUpstream {
@@ -12,12 +13,14 @@ export interface ScraperUpstream {
   timeoutMs?: number;
 }
 
+export type ScraperErrorStatus = Exclude<ContentfulStatusCode, SuccessStatusCode>;
+
 export class ScraperError extends Error {
   readonly upstream?: ScraperUpstream;
 
   constructor(
     message: string,
-    public statusCode: ContentfulStatusCode,
+    public statusCode: ScraperErrorStatus,
     public timing?: ScraperTiming,
     options?: ErrorOptions & { upstream?: ScraperUpstream },
   ) {
@@ -25,6 +28,15 @@ export class ScraperError extends Error {
     this.name = "ScraperError";
     this.upstream = options?.upstream;
   }
+}
+
+/** What a scraper may know about the request it serves. Probes run without one. */
+export interface ScrapeContext {
+  /**
+   * The visitor is in an EU country, so Cloudflare almost always serves them from an EU data
+   * center and the Worker's own requests leave from there.
+   */
+  inEU?: boolean;
 }
 
 export interface ScrapeResult {

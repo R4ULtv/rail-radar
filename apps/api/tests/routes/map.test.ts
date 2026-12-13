@@ -82,8 +82,19 @@ describe("GET /map/static", () => {
     expect(url.searchParams.get("padding")).toBe("40");
   });
 
+  it("reads numbers as it always has, so existing image URLs keep working", async () => {
+    fetchMock.on("api.mapbox.com", imageResponse());
+
+    const { response } = await request("/map/static?lat=52.5abc&lng=13.4&zoom=15.7&w=960px&h=300");
+
+    expect(response.status).toBe(200);
+    expect(fetchMock.url().pathname).toMatch(/\/13\.4,52\.5,15,0\/960x300@2x\.webp$/);
+  });
+
   it.each([
     ["?lat=1&lng=2&w=0", "Invalid dimensions. Max 1280x1280."],
+    ["?bbox=a,b,c,d&w=2000", "Invalid dimensions. Max 1280x1280."],
+    ["?lat=abc&zoom=99&h=0", "Invalid dimensions. Max 1280x1280."],
     ["?lat=1&lng=2&h=1281", "Invalid dimensions. Max 1280x1280."],
     ["?bbox=1,2,3,4&w=2000", "Invalid dimensions. Max 1280x1280."],
     ["?lat=91&lng=2", "Invalid coordinates."],

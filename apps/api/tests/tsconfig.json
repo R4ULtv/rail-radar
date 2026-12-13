@@ -4,7 +4,7 @@
     "noEmit": true,
     "declaration": false,
     "declarationMap": false,
-    "types": ["../.cloudflare/types/index.d.ts"]
+    "types": ["../.cloudflare/types/index.d.ts", "@cloudflare/vitest-plugin/types"]
   },
   "include": ["../src", "../.cloudflare/types/index.d.ts", ".", "../vitest.config.ts"]
 }

@@ -7,17 +7,24 @@ Cloudflare Workers API that provides real-time European train data from official
 - [Hono](https://hono.dev/) - Lightweight web framework
 - [Cloudflare Workers](https://workers.cloudflare.com/) - Serverless deployment
 
+## OpenAPI
+
+Fetch `GET /openapi.json` on the API host for the OpenAPI 3.1 specification. It includes
+query filters, path parameters, response schemas and error codes for every endpoint.
+
 ## Endpoints
 
 | Method | Path                          | Description                                                                                                                                                 |
 | ------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`  | `/`                           | API info and endpoint documentation                                                                                                                         |
+| `GET`  | `/openapi.json`               | Download the generated OpenAPI 3.1 specification                                                                                                            |
 | `GET`  | `/robots.txt`                 | Blocks crawlers from indexing the API                                                                                                                       |
 | `GET`  | `/operators`                  | List train operators with optional filtering                                                                                                                |
 | `GET`  | `/operators/:slug`            | Get a single train operator by slug                                                                                                                         |
 | `GET`  | `/lines`                      | Metro and light rail lines with ordered routes, without track (see below)                                                                                   |
 | `GET`  | `/lines.geojson`              | The same lines as GeoJSON with full track (see below)                                                                                                       |
 | `GET`  | `/map/static`                 | Static map image via Mapbox                                                                                                                                 |
+| `GET`  | `/stations/nearest`           | Find the closest rail station with a live board within 50 km (requires `lat` and `lng`)                                                                     |
 | `GET`  | `/stations/search`            | Station search endpoint returning JSON arrays                                                                                                               |
 | `GET`  | `/stations.geojson`           | GeoJSON FeatureCollection of all stations (see below)                                                                                                       |
 | `GET`  | `/stations/trending`          | Get trending stations ranked by unique visitors (`?period=hour\|day\|week\|month`, default: `day`)                                                          |

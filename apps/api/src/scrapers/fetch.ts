@@ -1,13 +1,15 @@
-import type { ContentfulStatusCode } from "hono/utils/http-status";
-
 import { FETCH_TIMEOUT_MS } from "../constants";
-import { ScraperError, type ScraperUpstream } from "./core";
+import { ScraperError, type ScraperErrorStatus, type ScraperUpstream } from "./core";
+
+/** A `fetch` replacement, for upstreams that must be reached through a specific egress. */
+export type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
 
 async function fetchResponseWithTimeout(
   url: string,
   regionLabel: string,
   options?: RequestInit,
   timeoutMs: number = FETCH_TIMEOUT_MS,
+  fetchFn: FetchFn = (input, init) => fetch(input, init),
 ): Promise<{
   response: Response;
   fetchMs: number;
@@ -23,7 +25,7 @@ async function fetchResponseWithTimeout(
 
   let response: Response;
   try {
-    response = await fetch(url, { ...options, signal: controller.signal });
+    response = await fetchFn(url, { ...options, signal: controller.signal });
   } catch (error) {
     const fetchError = error instanceof Error ? error : new Error(String(error));
     const fetchMs = performance.now() - startTime;
@@ -46,7 +48,7 @@ async function fetchResponseWithTimeout(
     clearTimeout(timeoutId);
     throw new ScraperError(
       upstreamHttpErrorMessage(regionLabel, response.status),
-      response.status as ContentfulStatusCode,
+      response.status as ScraperErrorStatus,
       { fetchMs },
       { upstream: { ...upstream, status: response.status } },
     );
@@ -152,12 +154,14 @@ export async function fetchTextWithTimeout(
   regionLabel: string,
   options?: RequestInit,
   timeoutMs: number = FETCH_TIMEOUT_MS,
+  fetchFn?: FetchFn,
 ): Promise<{ text: string; fetchMs: number }> {
   const { response, startTime, timeoutId, upstream } = await fetchResponseWithTimeout(
     url,
     regionLabel,
     options,
     timeoutMs,
+    fetchFn,
   );
   const { value, fetchMs } = await readBody(
     () => response.text(),

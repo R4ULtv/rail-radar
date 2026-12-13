@@ -1,8 +1,12 @@
 import type { Train } from "@repo/data";
 
+import { waitUntil } from "cloudflare:workers";
+
 import {
   STATUS_WINDOW_MS,
   ScraperError,
+  type ScraperErrorStatus,
+  type ScraperUpstream,
   dedupeSortLimit,
   formatTime,
   type ScrapeResult,
@@ -24,7 +28,15 @@ const POLAND_SCHEDULE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const POLAND_SCHEDULE_STALE_TTL_MS = 24 * 60 * 60 * 1000;
 const POLAND_RETRY_DELAYS_MS = [250, 750] as const;
 const POLAND_FETCH_TIMEOUT_MS = 8_000;
-const POLAND_MAX_IN_FLIGHT_FETCHES = 2;
+/** How long a failure without cached data to fall back on is answered from the cache. */
+const POLAND_FAILURE_CACHE_TTL_MS = 15_000;
+/** Longer than a load with every retry takes, so it only cuts off a request that hung. */
+const POLAND_SHARED_LOAD_WAIT_MS =
+  POLAND_FETCH_TIMEOUT_MS * (POLAND_RETRY_DELAYS_MS.length + 1) +
+  POLAND_RETRY_DELAYS_MS.reduce((total, delay) => total + delay, 0) +
+  1_000;
+const POLAND_CACHE_NAME = "plk-pdp";
+const POLAND_CACHE_KEY_PREFIX = "https://api.railradar24.com/__internal/plk-pdp/v1";
 
 const POLAND_CARRIERS: Record<string, string> = {
   IC: "PKP Intercity",
@@ -117,30 +129,22 @@ interface MappedTrain {
   sortTime: number;
 }
 
-interface PolandRawData {
-  operationsData: PolandOperationResponse;
-  schedulesData: PolandScheduleResponse;
-  fetchMs: number;
-}
+/** Cached upstream data or failure. Freshness is tracked here because the Cache API only knows expiry. */
+type PolandCacheEntry<T> = { freshUntil: number; staleUntil: number } & (
+  | { data: T }
+  | {
+      failure: {
+        message: string;
+        statusCode: ScraperErrorStatus;
+        upstream?: ScraperUpstream;
+      };
+    }
+);
 
-interface PolandRawCacheEntry {
-  expiresAt: number;
-  staleUntil: number;
-  promise: Promise<PolandRawData>;
-  value?: PolandRawData;
-}
+type PolandLoad<T> = { data: T; fetchMs: number };
 
-interface PolandScheduleCacheEntry {
-  expiresAt: number;
-  staleUntil: number;
-  promise: Promise<PolandScheduleResponse>;
-  value?: PolandScheduleResponse;
-}
-
-const rawDataCache = new Map<number, PolandRawCacheEntry>();
-const scheduleDataCache = new Map<number, PolandScheduleCacheEntry>();
-let activePolandFetches = 0;
-const polandFetchQueue: Array<() => void> = [];
+/** Upstream requests in progress in this isolate, so concurrent cache misses share one. */
+const inFlightLoads = new Map<string, Promise<PolandLoad<unknown>>>();
 
 function toPolandStationNumber(stationId: string): number {
   const match = stationId.match(/^PL(\d+)$/);
@@ -166,25 +170,12 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function withPolandFetchSlot<T>(callback: () => Promise<T>): Promise<T> {
-  if (activePolandFetches >= POLAND_MAX_IN_FLIGHT_FETCHES) {
-    await new Promise<void>((resolve) => polandFetchQueue.push(resolve));
-  }
-
-  activePolandFetches++;
-  try {
-    return await callback();
-  } finally {
-    activePolandFetches--;
-    polandFetchQueue.shift()?.();
-  }
-}
-
 function isRetryablePolandError(error: unknown): boolean {
   if (!(error instanceof ScraperError)) return false;
 
+  // A 429 means the hourly or daily key quota is spent, so retrying only burns more of it.
   const statusCode = Number(error.statusCode);
-  return statusCode === 408 || statusCode === 429 || (statusCode >= 500 && statusCode !== 501);
+  return statusCode === 408 || (statusCode >= 500 && statusCode !== 501);
 }
 
 async function fetchPolandWithRetry<T>(
@@ -193,31 +184,141 @@ async function fetchPolandWithRetry<T>(
 ): Promise<{ data: T; fetchMs: number }> {
   let totalFetchMs = 0;
 
-  for (let attempt = 0; attempt <= POLAND_RETRY_DELAYS_MS.length; attempt++) {
+  for (let attempt = 0; ; attempt++) {
     try {
-      const result = await withPolandFetchSlot(() =>
-        fetchJsonWithTimeout<T>(url, "Polish", { headers }, POLAND_FETCH_TIMEOUT_MS),
+      const result = await fetchJsonWithTimeout<T>(
+        url,
+        "Polish",
+        { headers },
+        POLAND_FETCH_TIMEOUT_MS,
       );
-      return {
-        data: result.data,
-        fetchMs: totalFetchMs + result.fetchMs,
-      };
+      return { data: result.data, fetchMs: totalFetchMs + result.fetchMs };
     } catch (error) {
-      if (!isRetryablePolandError(error)) {
-        throw error;
-      }
+      const delay = POLAND_RETRY_DELAYS_MS[attempt];
+      if (!isRetryablePolandError(error) || delay == null) throw error;
 
       totalFetchMs += error instanceof ScraperError ? (error.timing?.fetchMs ?? 0) : 0;
-      const delay = POLAND_RETRY_DELAYS_MS[attempt];
-      if (delay == null) {
-        throw error;
-      }
-
       await sleep(delay);
     }
   }
+}
 
-  throw new Error("Unreachable Poland retry state");
+/**
+ * Runs `load` once per key in this isolate: a concurrent miss joins the request in progress
+ * instead of spending more of the key's quota. The request that started the load keeps running
+ * until it settles, so the others are not left waiting on a request that has ended. Joined
+ * results report no fetch time, as they made no upstream request.
+ */
+async function loadShared<T>(
+  key: string,
+  load: () => Promise<PolandLoad<T>>,
+): Promise<{ data: T; fetchMs: number | null }> {
+  const pending = inFlightLoads.get(key) as Promise<PolandLoad<T>> | undefined;
+  if (pending) {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const timedOut = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), POLAND_SHARED_LOAD_WAIT_MS);
+    });
+    try {
+      const shared = await Promise.race([pending, timedOut]);
+      if (shared) return { data: shared.data, fetchMs: null };
+    } finally {
+      clearTimeout(timer);
+    }
+    // The shared load never settled, so load independently.
+    return load();
+  }
+
+  const promise = load().finally(() => {
+    if (inFlightLoads.get(key) === promise) inFlightLoads.delete(key);
+  });
+  inFlightLoads.set(key, promise);
+  try {
+    waitUntil(promise.catch(() => {}));
+  } catch {
+    // Outside a request, such as in unit tests, there is nothing to keep alive.
+  }
+  return promise;
+}
+
+/**
+ * Serves `load` through the colo's Cache API. Within `freshMs` the cached data is used as is.
+ * After that a failed refresh falls back to the cached data until `staleMs` after it was
+ * stored, and the failure itself counts as fresh for another `freshMs`. A failure with nothing
+ * to fall back on is cached for 15 seconds. Either way a struggling upstream or a spent quota is
+ * not hit by every request.
+ */
+async function getCachedPolandData<T>(
+  key: string,
+  freshMs: number,
+  staleMs: number,
+  load: () => Promise<PolandLoad<T>>,
+): Promise<{ data: T; fetchMs: number | null }> {
+  const url = `${POLAND_CACHE_KEY_PREFIX}/${key}`;
+  let cache: Cache | undefined;
+  let entry: PolandCacheEntry<T> | undefined;
+  try {
+    cache = await caches.open(POLAND_CACHE_NAME);
+    const response = await cache.match(url);
+    if (response?.ok) entry = await response.json<PolandCacheEntry<T>>();
+  } catch {
+    // A cache failure or unreadable entry falls back to the upstream request.
+  }
+
+  const now = Date.now();
+  if (entry && entry.freshUntil > now) {
+    // No upstream request was made, so there is no latency to report.
+    if ("data" in entry) return { data: entry.data, fetchMs: null };
+    const { message, statusCode, upstream } = entry.failure;
+    throw new ScraperError(message, statusCode, undefined, { upstream });
+  }
+  const cached = entry && "data" in entry ? entry : undefined;
+
+  async function store(next: PolandCacheEntry<T>) {
+    const maxAge = Math.ceil((next.staleUntil - Date.now()) / 1000);
+    if (maxAge <= 0) return;
+    try {
+      await cache?.put(
+        url,
+        Response.json(next, { headers: { "Cache-Control": `public, max-age=${maxAge}` } }),
+      );
+    } catch {
+      // Cache writes are optional.
+    }
+  }
+
+  try {
+    const result = await loadShared(url, load);
+    const storedAt = Date.now();
+    await store({
+      data: result.data,
+      freshUntil: storedAt + freshMs,
+      staleUntil: storedAt + staleMs,
+    });
+    return result;
+  } catch (error) {
+    if (cached && cached.staleUntil > Date.now()) {
+      await store({ ...cached, freshUntil: Date.now() + freshMs });
+      return {
+        data: cached.data,
+        fetchMs: error instanceof ScraperError ? (error.timing?.fetchMs ?? null) : null,
+      };
+    }
+
+    if (error instanceof ScraperError) {
+      const failedUntil = Date.now() + POLAND_FAILURE_CACHE_TTL_MS;
+      await store({
+        failure: {
+          message: error.message,
+          statusCode: error.statusCode,
+          upstream: error.upstream,
+        },
+        freshUntil: failedUntil,
+        staleUntil: failedUntil,
+      });
+    }
+    throw error;
+  }
 }
 
 function getOperationPlannedTime(
@@ -438,7 +539,7 @@ function stationDictionaryFromOperations(
   );
 }
 
-async function fetchPolandSchedules(
+async function getPolandSchedules(
   stationNumber: number,
   headers: Record<string, string>,
 ): Promise<PolandScheduleResponse> {
@@ -448,52 +549,28 @@ async function fetchPolandSchedules(
     dictionaries: true,
   });
 
-  const schedulesResult = await fetchPolandWithRetry<PolandScheduleResponse>(schedulesUrl, headers);
-  return schedulesResult.data;
-}
-
-function getCachedPolandSchedules(
-  stationNumber: number,
-  headers: Record<string, string>,
-): Promise<PolandScheduleResponse> {
-  const now = Date.now();
-  const cached = scheduleDataCache.get(stationNumber);
-
-  if (cached && (cached.expiresAt > now || !cached.value)) {
-    return cached.promise;
+  try {
+    const { data } = await getCachedPolandData(
+      `schedules/${stationNumber}`,
+      POLAND_SCHEDULE_CACHE_TTL_MS,
+      POLAND_SCHEDULE_STALE_TTL_MS,
+      () => fetchPolandWithRetry<PolandScheduleResponse>(schedulesUrl, headers),
+    );
+    return data;
+  } catch {
+    // Schedules only add names, numbers and platforms. The live operations still make a board.
+    return {};
   }
-
-  const promise = fetchPolandSchedules(stationNumber, headers)
-    .then((value) => {
-      scheduleDataCache.set(stationNumber, {
-        expiresAt: Date.now() + POLAND_SCHEDULE_CACHE_TTL_MS,
-        staleUntil: Date.now() + POLAND_SCHEDULE_STALE_TTL_MS,
-        promise: Promise.resolve(value),
-        value,
-      });
-
-      return value;
-    })
-    .catch((error) => {
-      if (cached?.value && cached.staleUntil > Date.now()) {
-        return cached.value;
-      }
-
-      scheduleDataCache.delete(stationNumber);
-      throw error;
-    });
-
-  scheduleDataCache.set(stationNumber, {
-    expiresAt: now + POLAND_SCHEDULE_CACHE_TTL_MS,
-    staleUntil: cached?.staleUntil ?? now + POLAND_SCHEDULE_STALE_TTL_MS,
-    promise,
-    value: cached?.value,
-  });
-
-  return promise;
 }
 
-async function fetchPolandRawData(stationNumber: number, apiKey: string): Promise<PolandRawData> {
+async function getPolandData(
+  stationNumber: number,
+  apiKey: string,
+): Promise<{
+  operationsData: PolandOperationResponse;
+  schedulesData: PolandScheduleResponse;
+  fetchMs: number | null;
+}> {
   const operationsUrl = buildPolandUrl("/operations", {
     stations: stationNumber,
     fullRoutes: true,
@@ -502,69 +579,29 @@ async function fetchPolandRawData(stationNumber: number, apiKey: string): Promis
   });
   const headers = { ...POLAND_HEADERS, "X-API-Key": apiKey };
 
-  const operationsResult = await fetchPolandWithRetry<PolandOperationResponse>(
-    operationsUrl,
-    headers,
+  // One operations response serves both the arrivals and the departures board.
+  const { data: operationsData, fetchMs } = await getCachedPolandData(
+    `operations/${stationNumber}`,
+    POLAND_RAW_CACHE_TTL_MS,
+    POLAND_RAW_STALE_TTL_MS,
+    () => fetchPolandWithRetry<PolandOperationResponse>(operationsUrl, headers),
   );
-  const operationsData: PolandOperationResponse = operationsResult.data;
+  const schedulesData = await getPolandSchedules(stationNumber, headers);
 
-  let schedulesData: PolandScheduleResponse = {};
-  try {
-    schedulesData = await getCachedPolandSchedules(stationNumber, headers);
-  } catch {
-    schedulesData = {};
-  }
-
-  schedulesData = {
-    ...schedulesData,
-    dictionaries: {
-      ...schedulesData.dictionaries,
-      stations: {
-        ...stationDictionaryFromOperations(operationsData),
-        ...schedulesData.dictionaries?.stations,
+  return {
+    operationsData,
+    schedulesData: {
+      ...schedulesData,
+      dictionaries: {
+        ...schedulesData.dictionaries,
+        stations: {
+          ...stationDictionaryFromOperations(operationsData),
+          ...schedulesData.dictionaries?.stations,
+        },
       },
     },
+    fetchMs,
   };
-
-  return { operationsData, schedulesData, fetchMs: operationsResult.fetchMs };
-}
-
-function getCachedPolandRawData(stationNumber: number, apiKey: string): Promise<PolandRawData> {
-  const now = Date.now();
-  const cached = rawDataCache.get(stationNumber);
-
-  if (cached && (cached.expiresAt > now || !cached.value)) {
-    return cached.promise;
-  }
-
-  const promise = fetchPolandRawData(stationNumber, apiKey)
-    .then((value) => {
-      rawDataCache.set(stationNumber, {
-        expiresAt: Date.now() + POLAND_RAW_CACHE_TTL_MS,
-        staleUntil: Date.now() + POLAND_RAW_STALE_TTL_MS,
-        promise: Promise.resolve(value),
-        value,
-      });
-
-      return value;
-    })
-    .catch((error) => {
-      if (cached?.value && cached.staleUntil > Date.now()) {
-        return cached.value;
-      }
-
-      rawDataCache.delete(stationNumber);
-      throw error;
-    });
-
-  rawDataCache.set(stationNumber, {
-    expiresAt: now + POLAND_RAW_CACHE_TTL_MS,
-    staleUntil: cached?.staleUntil ?? now + POLAND_RAW_STALE_TTL_MS,
-    promise,
-    value: cached?.value,
-  });
-
-  return promise;
 }
 
 export async function scrapePolandTrains(
@@ -577,10 +614,7 @@ export async function scrapePolandTrains(
   if (!apiKey) {
     throw new ScraperError("Polish train data source is not configured.", 500);
   }
-  const { operationsData, schedulesData, fetchMs } = await getCachedPolandRawData(
-    stationNumber,
-    apiKey,
-  );
+  const { operationsData, schedulesData, fetchMs } = await getPolandData(stationNumber, apiKey);
 
   const scheduleMap = new Map<string, PolandScheduleRoute>();
   for (const route of schedulesData.routes ?? []) {

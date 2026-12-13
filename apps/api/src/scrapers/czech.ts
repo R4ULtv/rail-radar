@@ -1,18 +1,22 @@
 import type { Train } from "@repo/data";
 
 import { FETCH_TIMEOUT_MS } from "../constants";
-import { ScraperError, type ScrapeResult } from "./core";
+import { INFOTABULE_ORIGIN, czechFetch } from "../czech-egress";
+import { ScraperError, type ScrapeContext, type ScrapeResult } from "./core";
 import { fetchTextWithTimeout } from "./fetch";
 
 // Správa železnic's public station boards (Infotabule), keyed by the seven-digit CIS code.
-const BOARD_URL = "https://www.spravazeleznic.cz/cestujici/infotabule";
+const BOARD_URL = `${INFOTABULE_ORIGIN}/cestujici/infotabule`;
 // The page renders without its board when the request carries no User-Agent.
 const HEADERS = { "User-Agent": "RailRadar/1.0 (+https://railradar24.com)" };
 /** Shown by Infotabule for a known station that has no electronic passenger information. */
 const NO_BOARD = "nejsou v této stanici k dispozici";
 /**
- * The site's F5 web application firewall intermittently answers Cloudflare egress with this
- * 246-byte block page, served as HTTP 200, instead of the board.
+ * The site's F5 web application firewall answers requests from outside the EU with this 246-byte
+ * block page, served as HTTP 200, instead of the board. Visitors outside the EU are therefore
+ * served through the EU egress object in ../czech-egress.ts. EU visitors are served from an EU
+ * data center and request the board directly, and a rejection there is retried through the
+ * egress object, in case Cloudflare routed the visitor elsewhere.
  */
 const WAF_REJECTED = "The requested URL was rejected";
 
@@ -202,11 +206,14 @@ async function parseBoard(
 export async function scrapeCzechTrains(
   stationId: string,
   type: BoardType = "departures",
+  _env?: Record<string, unknown>,
+  context?: ScrapeContext,
 ): Promise<ScrapeResult> {
   const code = stationId.match(/^CZ(54\d{5})$/)?.[1];
   if (!code) throw new ScraperError("Unknown Czech station ID.", 404);
 
   const url = `${BOARD_URL}?station=${code}`;
+  let viaEgress = !context?.inEU;
   let fetchMs = 0;
   async function fetchBoard(retry = false) {
     const response = await fetchTextWithTimeout(
@@ -214,6 +221,7 @@ export async function scrapeCzechTrains(
       "Czech",
       { headers: HEADERS, ...(retry && { cache: "no-store" }) },
       Math.max(1, FETCH_TIMEOUT_MS - fetchMs),
+      viaEgress ? czechFetch() : undefined,
     );
     fetchMs += response.fetchMs;
     return parseBoard(response.text, type);
@@ -221,6 +229,7 @@ export async function scrapeCzechTrains(
 
   try {
     let board = await fetchBoard();
+    if (board === "Infotabule firewall rejection") viaEgress = true;
     if (typeof board === "string") board = await fetchBoard(true);
     if (typeof board === "string") {
       throw new ScraperError(

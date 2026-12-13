@@ -5,8 +5,7 @@ import type { Bindings } from "./lib/env";
 import { getScraperForStation } from "./scrapers";
 import { ScraperError } from "./scrapers/core";
 
-// Infotabule intermittently blocks Worker egress. Monitor it through live board requests.
-const scheduledProviders = PROVIDER_IDS.filter((id) => id !== "spravazeleznic");
+const scheduledProviders = PROVIDER_IDS;
 type ScheduledProvider = (typeof scheduledProviders)[number];
 
 /** Each scheduled probe exercises a busy board and the provider's full parser. */
@@ -26,6 +25,7 @@ export const PROBE_STATIONS: Record<ScheduledProvider, string> = {
   sncf: "FR271007", // Paris Gare du Nord
   mobiliteit: "LU200405060", // Luxembourg, Gare Centrale
   mav: "HU5510017", // Budapest-Keleti
+  spravazeleznic: "CZ5457076", // Praha hl.n.
 };
 
 /** Fetch the provider's hub departures and record the outcome as a synthetic observation. */

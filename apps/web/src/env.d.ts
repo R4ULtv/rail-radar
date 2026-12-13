@@ -7,6 +7,9 @@ interface ImportMetaEnv {
   readonly VITE_POSTHOG_KEY?: string;
 }
 
+/** True in Preview builds, which must stay out of search indexes. */
+declare const __PREVIEW_BUILD__: boolean;
+
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
