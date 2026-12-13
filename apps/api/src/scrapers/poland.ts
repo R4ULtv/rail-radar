@@ -1,8 +1,12 @@
 import type { Train } from "@repo/data";
 
+import { waitUntil } from "cloudflare:workers";
+
 import {
   STATUS_WINDOW_MS,
   ScraperError,
+  type ScraperErrorStatus,
+  type ScraperUpstream,
   dedupeSortLimit,
   formatTime,
   type ScrapeResult,
@@ -24,6 +28,13 @@ const POLAND_SCHEDULE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const POLAND_SCHEDULE_STALE_TTL_MS = 24 * 60 * 60 * 1000;
 const POLAND_RETRY_DELAYS_MS = [250, 750] as const;
 const POLAND_FETCH_TIMEOUT_MS = 8_000;
+/** How long a failure without cached data to fall back on is answered from the cache. */
+const POLAND_FAILURE_CACHE_TTL_MS = 15_000;
+/** Longer than a load with every retry takes, so it only cuts off a request that hung. */
+const POLAND_SHARED_LOAD_WAIT_MS =
+  POLAND_FETCH_TIMEOUT_MS * (POLAND_RETRY_DELAYS_MS.length + 1) +
+  POLAND_RETRY_DELAYS_MS.reduce((total, delay) => total + delay, 0) +
+  1_000;
 const POLAND_CACHE_NAME = "plk-pdp";
 const POLAND_CACHE_KEY_PREFIX = "https://api.railradar24.com/__internal/plk-pdp/v1";
 
@@ -118,12 +129,22 @@ interface MappedTrain {
   sortTime: number;
 }
 
-/** Cached upstream data. Freshness is tracked here because the Cache API only knows expiry. */
-interface PolandCacheEntry<T> {
-  data: T;
-  freshUntil: number;
-  staleUntil: number;
-}
+/** Cached upstream data or failure. Freshness is tracked here because the Cache API only knows expiry. */
+type PolandCacheEntry<T> = { freshUntil: number; staleUntil: number } & (
+  | { data: T }
+  | {
+      failure: {
+        message: string;
+        statusCode: ScraperErrorStatus;
+        upstream?: ScraperUpstream;
+      };
+    }
+);
+
+type PolandLoad<T> = { data: T; fetchMs: number };
+
+/** Upstream requests in progress in this isolate, so concurrent cache misses share one. */
+const inFlightLoads = new Map<string, Promise<PolandLoad<unknown>>>();
 
 function toPolandStationNumber(stationId: string): number {
   const match = stationId.match(/^PL(\d+)$/);
@@ -183,42 +204,83 @@ async function fetchPolandWithRetry<T>(
 }
 
 /**
+ * Runs `load` once per key in this isolate: a concurrent miss joins the request in progress
+ * instead of spending more of the key's quota. The request that started the load keeps running
+ * until it settles, so the others are not left waiting on a request that has ended. Joined
+ * results report no fetch time, as they made no upstream request.
+ */
+async function loadShared<T>(
+  key: string,
+  load: () => Promise<PolandLoad<T>>,
+): Promise<{ data: T; fetchMs: number | null }> {
+  const pending = inFlightLoads.get(key) as Promise<PolandLoad<T>> | undefined;
+  if (pending) {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const timedOut = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), POLAND_SHARED_LOAD_WAIT_MS);
+    });
+    try {
+      const shared = await Promise.race([pending, timedOut]);
+      if (shared) return { data: shared.data, fetchMs: null };
+    } finally {
+      clearTimeout(timer);
+    }
+    // The shared load never settled, so load independently.
+    return load();
+  }
+
+  const promise = load().finally(() => {
+    if (inFlightLoads.get(key) === promise) inFlightLoads.delete(key);
+  });
+  inFlightLoads.set(key, promise);
+  try {
+    waitUntil(promise.catch(() => {}));
+  } catch {
+    // Outside a request, such as in unit tests, there is nothing to keep alive.
+  }
+  return promise;
+}
+
+/**
  * Serves `load` through the colo's Cache API. Within `freshMs` the cached data is used as is.
  * After that a failed refresh falls back to the cached data until `staleMs` after it was
- * stored, and the failure itself counts as fresh for another `freshMs`, so a struggling
- * upstream or a spent quota is not hit by every request.
- *
- * Promises are deliberately not shared between requests: the Workers runtime cannot settle a
- * promise for one request once the request that created it has ended.
+ * stored, and the failure itself counts as fresh for another `freshMs`. A failure with nothing
+ * to fall back on is cached for 15 seconds. Either way a struggling upstream or a spent quota is
+ * not hit by every request.
  */
 async function getCachedPolandData<T>(
   key: string,
   freshMs: number,
   staleMs: number,
-  load: () => Promise<{ data: T; fetchMs: number }>,
+  load: () => Promise<PolandLoad<T>>,
 ): Promise<{ data: T; fetchMs: number | null }> {
   const url = `${POLAND_CACHE_KEY_PREFIX}/${key}`;
   let cache: Cache | undefined;
-  let cached: PolandCacheEntry<T> | undefined;
+  let entry: PolandCacheEntry<T> | undefined;
   try {
     cache = await caches.open(POLAND_CACHE_NAME);
     const response = await cache.match(url);
-    if (response?.ok) cached = await response.json<PolandCacheEntry<T>>();
+    if (response?.ok) entry = await response.json<PolandCacheEntry<T>>();
   } catch {
     // A cache failure or unreadable entry falls back to the upstream request.
   }
 
   const now = Date.now();
-  // No upstream request was made, so there is no latency to report.
-  if (cached && cached.freshUntil > now) return { data: cached.data, fetchMs: null };
+  if (entry && entry.freshUntil > now) {
+    // No upstream request was made, so there is no latency to report.
+    if ("data" in entry) return { data: entry.data, fetchMs: null };
+    const { message, statusCode, upstream } = entry.failure;
+    throw new ScraperError(message, statusCode, undefined, { upstream });
+  }
+  const cached = entry && "data" in entry ? entry : undefined;
 
-  async function store(entry: PolandCacheEntry<T>) {
-    const maxAge = Math.ceil((entry.staleUntil - Date.now()) / 1000);
+  async function store(next: PolandCacheEntry<T>) {
+    const maxAge = Math.ceil((next.staleUntil - Date.now()) / 1000);
     if (maxAge <= 0) return;
     try {
       await cache?.put(
         url,
-        Response.json(entry, { headers: { "Cache-Control": `public, max-age=${maxAge}` } }),
+        Response.json(next, { headers: { "Cache-Control": `public, max-age=${maxAge}` } }),
       );
     } catch {
       // Cache writes are optional.
@@ -226,7 +288,7 @@ async function getCachedPolandData<T>(
   }
 
   try {
-    const result = await load();
+    const result = await loadShared(url, load);
     const storedAt = Date.now();
     await store({
       data: result.data,
@@ -235,13 +297,27 @@ async function getCachedPolandData<T>(
     });
     return result;
   } catch (error) {
-    if (!cached || cached.staleUntil <= Date.now()) throw error;
+    if (cached && cached.staleUntil > Date.now()) {
+      await store({ ...cached, freshUntil: Date.now() + freshMs });
+      return {
+        data: cached.data,
+        fetchMs: error instanceof ScraperError ? (error.timing?.fetchMs ?? null) : null,
+      };
+    }
 
-    await store({ ...cached, freshUntil: Date.now() + freshMs });
-    return {
-      data: cached.data,
-      fetchMs: error instanceof ScraperError ? (error.timing?.fetchMs ?? 0) : 0,
-    };
+    if (error instanceof ScraperError) {
+      const failedUntil = Date.now() + POLAND_FAILURE_CACHE_TTL_MS;
+      await store({
+        failure: {
+          message: error.message,
+          statusCode: error.statusCode,
+          upstream: error.upstream,
+        },
+        freshUntil: failedUntil,
+        staleUntil: failedUntil,
+      });
+    }
+    throw error;
   }
 }
 

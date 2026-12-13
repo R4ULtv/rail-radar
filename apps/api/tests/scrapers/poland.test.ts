@@ -786,15 +786,38 @@ describe("scrapePolandTrains", () => {
       expect(fetchMock.requests).toHaveLength(2);
     });
 
-    it("serves concurrent requests without sharing promises between them", async () => {
-      serve([operation()]);
+    /** Answer after a moment, as a real upstream would, so concurrent requests overlap. */
+    const later = (response: Response) => () =>
+      new Promise<Response>((resolve) => setTimeout(() => resolve(response.clone()), 20));
+
+    it("lets concurrent misses share one upstream request", async () => {
+      fetchMock.on(OPERATIONS, later(jsonResponse(operationsBody([operation()]))));
+      fetchMock.on(SCHEDULES, later(jsonResponse(schedulesBody())));
 
       const results = await Promise.all([
         scrape(STATION_ID, "departures", ENV),
         scrape(STATION_ID, "arrivals", ENV),
+        scrape(STATION_ID, "departures", ENV),
       ]);
 
-      expect(results.map(({ trains }) => trains.length)).toEqual([1, 1]);
+      expect(results.map(({ trains }) => trains.length)).toEqual([1, 1, 1]);
+      expect(operationRequests()).toHaveLength(1);
+      expect(scheduleRequests()).toHaveLength(1);
+      // Only the request that went upstream reports a fetch time.
+      expect(results.filter(({ timing }) => timing.fetchMs !== null)).toHaveLength(1);
+    });
+
+    it("shares a failure with the concurrent misses instead of retrying it", async () => {
+      fetchMock.on(OPERATIONS, later(jsonResponse({}, { status: 429 })));
+      fetchMock.on(SCHEDULES, jsonResponse(schedulesBody()));
+
+      const results = await Promise.allSettled([
+        scrape(STATION_ID, "departures", ENV),
+        scrape(STATION_ID, "arrivals", ENV),
+      ]);
+
+      expect(results.map((result) => result.status)).toEqual(["rejected", "rejected"]);
+      expect(operationRequests()).toHaveLength(1);
     });
 
     it("refetches operations after 15 seconds but keeps the cached schedules", async () => {
@@ -889,17 +912,27 @@ describe("scrapePolandTrains", () => {
       expect(error).toMatchObject({ statusCode: 404 });
     });
 
-    it("does not cache failures when nothing is stale", async () => {
-      fetchMock.once(OPERATIONS, jsonResponse({}, { status: 404 }));
+    it("caches a failure for 15 seconds when nothing is stale", async () => {
+      fetchMock.once(OPERATIONS, jsonResponse({}, { status: 429 }));
       fetchMock.on(OPERATIONS, jsonResponse(operationsBody([operation()])));
       fetchMock.on(SCHEDULES, jsonResponse(schedulesBody()));
 
       await expect(scrape(STATION_ID, "departures", ENV)).rejects.toMatchObject({
-        statusCode: 404,
+        statusCode: 429,
       });
+      vi.setSystemTime(Date.now() + 14_000);
+      const cached = await scrape(STATION_ID, "arrivals", ENV).catch((error: unknown) => error);
+      expect(cached).toBeInstanceOf(ScraperError);
+      // The upstream status is kept, so the failure is still logged as the provider's.
+      expect(cached).toMatchObject({ statusCode: 429, timing: undefined });
+      expect((cached as InstanceType<typeof ScraperError>).upstream?.status).toBe(429);
+      expect(operationRequests()).toHaveLength(1);
+
+      vi.setSystemTime(Date.now() + 2_000);
       const { trains } = await scrape(STATION_ID, "departures", ENV);
 
       expect(trains).toHaveLength(1);
+      expect(operationRequests()).toHaveLength(2);
     });
 
     it("keeps using stale schedules when a refresh fails within 24 hours", async () => {
