@@ -1,7 +1,7 @@
 import { defineConfig, loadEnv } from "vite";
 import type { Plugin } from "vite";
 import type { StationFeatureCollection } from "../../packages/data/src/types.ts";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { availableParallelism } from "node:os";
 import { cloudflare } from "@cloudflare/vite-plugin";
@@ -103,6 +103,7 @@ const isPreviewBuild = process.env.CLOUDFLARE_PREVIEW_BUILD === "true";
  * Keeps Previews (preview.railradar24.com and every branch subdomain) out of search indexes.
  * Prerendered pages are static assets that never reach the Worker, so the header goes into the
  * built `_headers` file. Worker responses get it from the request middleware in `src/start.ts`.
+ * Every matching rule applies, so a rule of its own covers every asset whatever the file holds.
  */
 const previewNoindexPlugin: Plugin = {
   name: "rail-radar-preview-noindex",
@@ -112,11 +113,9 @@ const previewNoindexPlugin: Plugin = {
     handler(options) {
       if (this.environment.name !== "client" || !options.dir) return;
       const headersFile = join(options.dir, "_headers");
-      const headers = readFileSync(headersFile, "utf8");
-      if (!headers.startsWith("/*\n")) {
-        throw new Error("public/_headers must start with the /* rule to add X-Robots-Tag.");
-      }
-      writeFileSync(headersFile, headers.replace("/*\n", "/*\n  X-Robots-Tag: noindex\n"));
+      const headers = existsSync(headersFile) ? readFileSync(headersFile, "utf8") : "";
+      const separator = headers === "" || headers.endsWith("\n") ? "" : "\n";
+      writeFileSync(headersFile, `${headers}${separator}\n/*\n  X-Robots-Tag: noindex\n`);
     },
   },
 };
