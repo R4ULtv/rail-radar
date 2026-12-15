@@ -11,6 +11,8 @@ import {
 import { fetchJsonWithTimeout } from "./fetch";
 
 const IRAIL_BASE_URL = "https://api.irail.be/v1/liveboard/";
+// iRail asks clients to identify themselves this way, so they can contact us instead of blocking.
+const IRAIL_HEADERS = { "User-Agent": "RailRadar/1.0 (railradar24.com; contact@railradar24.com)" };
 
 function convertBelgiumStationId(stationId: string): string {
   // Convert BE station ID to iRail format (e.g., "BE95000" -> "BE.NMBS.008895000")
@@ -85,7 +87,9 @@ export async function scrapeBelgiumTrains(
   type: "arrivals" | "departures" = "departures",
 ): Promise<ScrapeResult> {
   const url = buildBelgiumUrl(stationId, type === "arrivals");
-  const { data, fetchMs } = await fetchJsonWithTimeout<LiveboardResponse>(url, "Belgian");
+  const { data, fetchMs } = await fetchJsonWithTimeout<LiveboardResponse>(url, "Belgian", {
+    headers: IRAIL_HEADERS,
+  });
 
   if (!data || (!data.departures && !data.arrivals)) {
     return { trains: [], info: null, timing: { fetchMs } };
