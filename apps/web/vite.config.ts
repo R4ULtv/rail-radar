@@ -104,6 +104,10 @@ const isPreviewBuild = process.env.CLOUDFLARE_PREVIEW_BUILD === "true";
  * Prerendered pages are static assets that never reach the Worker, so the header goes into the
  * built `_headers` file. Worker responses get it from the request middleware in `src/start.ts`.
  * Every matching rule applies, so a rule of its own covers every asset whatever the file holds.
+ *
+ * noindex only works on pages a crawler fetches, so Previews also replace `robots.txt` with one
+ * that disallows everything. Without it, Meta's page renderer loaded every Preview station page
+ * and the static map on each.
  */
 const previewNoindexPlugin: Plugin = {
   name: "rail-radar-preview-noindex",
@@ -116,6 +120,7 @@ const previewNoindexPlugin: Plugin = {
       const headers = existsSync(headersFile) ? readFileSync(headersFile, "utf8") : "";
       const separator = headers === "" || headers.endsWith("\n") ? "" : "\n";
       writeFileSync(headersFile, `${headers}${separator}\n/*\n  X-Robots-Tag: noindex\n`);
+      writeFileSync(join(options.dir, "robots.txt"), "User-agent: *\nDisallow: /\n");
     },
   },
 };
