@@ -158,6 +158,21 @@ describe("GET /map/static", () => {
     expect(cachedKeys("static-map-webp-cache")).toHaveLength(1);
   });
 
+  it("gives verified crawlers a placeholder without using Mapbox or the cache", async () => {
+    const { response, env } = await request("/map/static?lat=1&lng=2", {
+      cf: { verifiedBotCategory: "Page Preview" },
+    } as RequestInit);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("image/webp");
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=86400");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    expect(new TextDecoder().decode(bytes.slice(8, 12))).toBe("WEBP");
+    expect(fetchMock.fetch).not.toHaveBeenCalled();
+    expect(env.MAP_GENERATION_RATE_LIMITER.limit).not.toHaveBeenCalled();
+    expect(cachedKeys("static-map-webp-cache")).toHaveLength(0);
+  });
+
   it("returns 502 when Mapbox fails, without leaking the token", async () => {
     const logs = captureLogs();
     fetchMock.on("api.mapbox.com", textResponse("bad token", { status: 401 }));

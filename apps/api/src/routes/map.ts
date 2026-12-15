@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import { cache } from "hono/cache";
 
 import { CACHE_TTL } from "../constants";
-import type { Env } from "../lib/env";
+import { factory, type Env } from "../lib/env";
 import { logRequestError } from "../lib/error-logging";
 import { jsonError } from "../lib/http";
 import {
@@ -19,6 +19,11 @@ import { rateLimit } from "../middleware/rate-limit";
 const MAPBOX_STYLE = "https://api.mapbox.com/styles/v1/mapbox/dark-v11/static";
 const STATION_ICON_URL = "https://www.railradar24.com/assets/maps/station-icon.png";
 const MAX_DIMENSION = 1280;
+// A 1×1 dark-grey lossless WebP.
+const BOT_PLACEHOLDER = Uint8Array.from(
+  atob("UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQj370o/+BiOh/AAA="),
+  (char) => char.charCodeAt(0),
+);
 
 function buildMapboxUrl(path: string, size: string, token: string, extra = "") {
   return `${MAPBOX_STYLE}/${path}/${size}@2x.webp?attribution=false&logo=false${extra}&access_token=${token}`;
@@ -119,6 +124,19 @@ function resolveMap({ bbox, lat, lng, zoom, w, h }: z.output<typeof mapQuery>) {
   };
 }
 
+/**
+ * Verified crawlers get a placeholder and never reach the cache or Mapbox. Page renderers
+ * such as Meta's ignore robots.txt for images and have requested every station map in turn,
+ * which used most of the Mapbox allowance.
+ */
+const botPlaceholder = factory.createMiddleware(async (c, next) => {
+  if (!c.req.raw.cf?.verifiedBotCategory) return next();
+  return c.body(BOT_PLACEHOLDER, 200, {
+    "Content-Type": "image/webp",
+    "Cache-Control": "public, max-age=86400",
+  });
+});
+
 /** Key only the rendered image. Invalid requests never populate the cache. */
 function staticMapCacheKey(c: Context<Env>): string {
   const parsed = mapQuery.safeParse(c.req.query());
@@ -145,7 +163,8 @@ const route = createRoute({
   operationId: "getStaticMap",
   tags: ["Maps"],
   summary: "Render a map of a viewport or station marker",
-  description: "A HEAD request returns the image headers without generating an image.",
+  description:
+    "A HEAD request returns the image headers without generating an image. Verified crawlers receive a 1×1 placeholder.",
   request: { query: mapQuery },
   responses: {
     200: {
@@ -158,6 +177,7 @@ const route = createRoute({
     502: errorResponse("Upstream map request failed"),
   },
   middleware: [
+    botPlaceholder,
     rateLimit,
     cache({
       cacheName: "static-map-webp-cache",
