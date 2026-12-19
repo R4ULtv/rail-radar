@@ -3,6 +3,8 @@ import { Marker, useMap } from "react-map-gl/mapbox";
 import { CompassIcon, LocateFixedIcon, LocateIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { ButtonGroup } from "@repo/ui/components/button-group";
+import { cn } from "@repo/ui/lib/utils";
+import { useSelectedStation } from "@/hooks/use-selected-station";
 
 const LOCATION_OPTIONS: PositionOptions = {
   enableHighAccuracy: false,
@@ -29,17 +31,20 @@ type UserLocation = {
 };
 
 type MapControlsProps = {
+  children?: React.ReactNode;
   userLocation: UserLocation | null;
   isAutoLocating: boolean;
   onUserLocationChange: (location: UserLocation) => void;
 };
 
 export function MapControls({
+  children,
   userLocation,
   isAutoLocating,
   onUserLocationChange,
 }: MapControlsProps) {
   const { current: map } = useMap();
+  const { selectedStation } = useSelectedStation();
   const [bearing, setBearing] = React.useState(0);
   const [isRequestingLocation, setIsRequestingLocation] = React.useState(false);
   const isLocating = isAutoLocating || isRequestingLocation;
@@ -115,12 +120,13 @@ export function MapControls({
   React.useEffect(() => {
     if (!navigator.geolocation || !navigator.permissions) return;
 
-    let intervalId: ReturnType<typeof setInterval> | null = null;
+    let cancelled = false;
+    let intervalId: ReturnType<typeof setInterval> | undefined;
 
     navigator.permissions
       .query({ name: "geolocation" })
       .then((result) => {
-        if (result.state === "granted") {
+        if (!cancelled && result.state === "granted") {
           intervalId = setInterval(fetchLocation, 30000);
         }
       })
@@ -129,7 +135,8 @@ export function MapControls({
       });
 
     return () => {
-      if (intervalId) clearInterval(intervalId);
+      cancelled = true;
+      clearInterval(intervalId);
     };
   }, [fetchLocation]);
 
@@ -164,6 +171,7 @@ export function MapControls({
 
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return;
       handleKeyboardShortcut(event);
     };
 
@@ -182,57 +190,69 @@ export function MapControls({
           </div>
         </Marker>
       )}
-      <div className="absolute bottom-4 right-4 z-30 flex flex-col gap-2">
-        <Button
-          variant="outline"
-          size="icon-sm"
-          onClick={handleResetBearing}
-          aria-label="Reset bearing"
-          className="size-9 bg-card md:size-8 dark:bg-card"
-        >
-          <CompassIcon
-            style={{ transform: `rotate(${-bearing - 45}deg)` }}
-            className="transition-transform"
-          />
-        </Button>
-
-        <Button
-          variant="outline"
-          size="icon-sm"
-          onClick={handleLocate}
-          disabled={isLocating}
-          aria-label={isLocating ? "Finding your location" : "Locate me"}
-          aria-busy={isLocating}
-          className="size-9 bg-card md:size-8 dark:bg-card"
-        >
-          <span
-            data-icon="inline-start"
-            className={showLocatingIndicator ? "motion-safe:animate-pulse" : undefined}
-          >
-            {userLocation ? <LocateFixedIcon /> : <LocateIcon />}
-          </span>
-        </Button>
-
-        <ButtonGroup orientation="vertical" className="hidden md:flex">
+      <div
+        className={cn(
+          "pointer-events-none absolute inset-0 flex flex-col items-end justify-end gap-2 p-4",
+          // On mobile the station drawer covers the bottom, so the controls sit in a row under
+          // the search bar (top-4, h-9). On desktop, align with the close button beside the
+          // 24rem station panel.
+          selectedStation &&
+            "max-md:flex-row max-md:items-start max-md:pt-[calc(--spacing(4)+(--spacing(9))+(--spacing(3)))] md:pr-[25.75rem] md:max-lg:pb-8",
+        )}
+      >
+        {children}
+        <div className="pointer-events-auto z-30 flex gap-2 [flex-direction:inherit]">
           <Button
             variant="outline"
             size="icon-sm"
-            onClick={handleZoomIn}
-            aria-label="Zoom in"
-            className="bg-card dark:bg-card"
+            onClick={handleResetBearing}
+            aria-label="Reset bearing"
+            className="size-9 bg-card md:size-8 dark:bg-card"
           >
-            <PlusIcon />
+            <CompassIcon
+              style={{ transform: `rotate(${-bearing - 45}deg)` }}
+              className="transition-transform"
+            />
           </Button>
+
           <Button
             variant="outline"
             size="icon-sm"
-            onClick={handleZoomOut}
-            aria-label="Zoom out"
-            className="bg-card dark:bg-card"
+            onClick={handleLocate}
+            disabled={isLocating}
+            aria-label={isLocating ? "Finding your location" : "Locate me"}
+            aria-busy={isLocating}
+            className="size-9 bg-card md:size-8 dark:bg-card"
           >
-            <MinusIcon />
+            <span
+              data-icon="inline-start"
+              className={showLocatingIndicator ? "motion-safe:animate-pulse" : undefined}
+            >
+              {userLocation ? <LocateFixedIcon /> : <LocateIcon />}
+            </span>
           </Button>
-        </ButtonGroup>
+
+          <ButtonGroup orientation="vertical" className="hidden md:flex">
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={handleZoomIn}
+              aria-label="Zoom in"
+              className="bg-card dark:bg-card"
+            >
+              <PlusIcon />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={handleZoomOut}
+              aria-label="Zoom out"
+              className="bg-card dark:bg-card"
+            >
+              <MinusIcon />
+            </Button>
+          </ButtonGroup>
+        </div>
       </div>
     </>
   );

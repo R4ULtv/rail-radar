@@ -101,3 +101,14 @@ html[data-app-ticket-dismissed] [data-app-ticket] {
     opacity: 1;
   }
 }
+
+[data-holiday] [data-map-search]::before,
+[data-snow-cap]::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  inset: -10px 12px auto;
+  height: 15px;
+  background: url("/assets/holiday/snow-cap.svg") center / 100% 100% no-repeat;
+}

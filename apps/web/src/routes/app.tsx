@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { RailIcon } from "@/components/holiday/season";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AnimatePresence, LazyMotion, domAnimation, m, useReducedMotion } from "motion/react";
 import { joinBeta, joinIphoneWaitlist } from "@/lib/beta-signup.functions";
@@ -701,7 +702,7 @@ function BoardingPass({
     >
       <div className="flex items-center justify-between gap-2 border-b border-border px-5 py-3">
         <span className="flex items-center gap-2 text-sm font-medium">
-          <img src="/icon.svg" alt="" width={20} height={20} className="size-5" />
+          <RailIcon size={20} />
           Rail Radar
         </span>
         <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground">

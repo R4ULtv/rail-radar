@@ -1,12 +1,22 @@
 "use client";
 
 import "mapbox-gl/dist/mapbox-gl.css";
-import { ClientOnly } from "@tanstack/react-router";
-import { startTransition, useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { CatchBoundary, ClientOnly } from "@tanstack/react-router";
+import {
+  lazy,
+  Suspense,
+  startTransition,
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { Map as MapGL, type MapEvent, type ViewStateChangeEvent } from "react-map-gl/mapbox";
 
 import { AnnouncementBanner } from "@/components/announcement-banner";
+import { useSeason } from "@/components/holiday/season";
 import { MapControls } from "@/components/map-controls";
 import MapLoading from "@/components/map-loading";
 import { NearbyStationFinder } from "@/components/nearby-station-finder";
@@ -17,6 +27,8 @@ import { SelectedStationProvider } from "@/hooks/use-selected-station";
 import { useHomeSearch } from "@/hooks/use-home-search";
 import { env } from "@/lib/env";
 import { loadLastUserLocation, saveLastUserLocation, type UserLocation } from "@/lib/user-location";
+
+const HolidayMap = lazy(() => import("@/components/holiday/holiday-map"));
 
 const DEFAULT_VIEW = {
   lat: 50,
@@ -118,6 +130,7 @@ export function Map() {
 }
 
 function ConfiguredMap() {
+  const phase = useSeason();
   const { search, setSearch } = useHomeSearch();
   const params = {
     lat: search.lat ?? DEFAULT_VIEW.lat,
@@ -270,7 +283,7 @@ function ConfiguredMap() {
   }, []);
 
   return (
-    <div className="relative h-full w-full">
+    <div className="relative h-full w-full" data-holiday={phase !== "off" || undefined}>
       {hasMapLoadError ? (
         <div className="absolute inset-0 z-10">
           <MapLoadError />
@@ -308,12 +321,25 @@ function ConfiguredMap() {
         <SelectedStationProvider>
           <StationMarkers />
           <Search />
-          <AnnouncementBanner />
+          {/* In the holidays HolidayMap shows it, once its note banner is gone. */}
+          {phase === "off" && <AnnouncementBanner />}
           <MapControls
             userLocation={userLocation}
             isAutoLocating={isAutoLocating}
             onUserLocationChange={handleUserLocationChange}
-          />
+          >
+            {phase !== "off" && (
+              <CatchBoundary getResetKey={() => phase} errorComponent={() => null}>
+                <Suspense fallback={null}>
+                  <HolidayMap
+                    key={phase === "new-year" ? "year" : "christmas"}
+                    phase={phase}
+                    ready={isMapLoaded}
+                  />
+                </Suspense>
+              </CatchBoundary>
+            )}
+          </MapControls>
           <StationInfo />
           <NearbyStationFinder onLocation={handleUserLocationChange} />
         </SelectedStationProvider>

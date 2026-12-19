@@ -14,6 +14,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
+import { useSeason } from "@/components/holiday/season";
 import { StationWarning, useHasStationWarning } from "@/components/station-warning";
 import { SaveButton } from "@/components/save-button";
 import { TrainRow, TrainRowSkeleton } from "@/components/train-row";
@@ -204,6 +205,7 @@ const snapPoints = ["230px", "450px", 1];
 
 export default function StationInfo() {
   const isMobile = useIsMobile();
+  const showSnowCap = useSeason() !== "off";
   const { selectedStation, clearStation } = useSelectedStation();
   const [type, setType] = useState<"arrivals" | "departures">("departures");
   const [snap, setSnap] = useState<number | string | null>(snapPoints[0] as string);
@@ -254,6 +256,7 @@ export default function StationInfo() {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 30 }}
               transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+              data-snow-cap={showSnowCap || undefined}
               className="absolute z-50 top-4 right-4 font-sans"
             >
               <Button
@@ -384,6 +387,7 @@ export default function StationInfo() {
         }}
       >
         <DrawerContent
+          data-snow-cap={(showSnowCap && snap !== 1) || undefined}
           className={cn(
             "h-full max-h-full! -mx-px pt-2 outline-none bg-card",
             snap === 1 &&

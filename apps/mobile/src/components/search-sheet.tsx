@@ -46,6 +46,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { LineRow } from "@/components/line-list";
+import { useSnowCap } from "@/components/holiday/snow-cap";
 import { MapAttribution } from "@/components/map-attribution";
 import {
   isSavedStationItem,
@@ -646,6 +647,7 @@ export function SearchSheet({
   position,
   getMapFeedbackUrl,
 }: SearchSheetProps) {
+  const backgroundComponent = useSnowCap();
   const topInset = useSheetTopInset();
   const collapsedHeight = useSearchSheetCollapsedHeight();
   const sheetRef = useRef<BottomSheet>(null);
@@ -685,6 +687,7 @@ export function SearchSheet({
       keyboardBehavior="extend"
       keyboardBlurBehavior="none"
       android_keyboardInputMode="adjustResize"
+      backgroundComponent={backgroundComponent}
       backgroundStyle={[sheetBackgroundStyle, { backgroundColor: surfaceColor }]}
       handleIndicatorStyle={{ backgroundColor: mutedColor }}
       // Refresh distances as opening starts, before the lists become visible.

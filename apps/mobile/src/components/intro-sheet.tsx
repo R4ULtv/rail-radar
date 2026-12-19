@@ -1,3 +1,4 @@
+import type { HolidayNoteId } from "@repo/data/holiday";
 import { Image } from "expo-image";
 import { Button } from "heroui-native/button";
 import { useThemeColor } from "heroui-native/hooks";
@@ -10,11 +11,13 @@ import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
+import { HolidayLetter } from "@/components/holiday/letter";
+import { useSeason } from "@/components/holiday/season";
 import { useSheetBottomInset } from "@/components/map-controls";
 import { PageSheetHandle } from "@/components/page-sheet-handle";
 import { markReleasesSeen, unseenReleases, type Feature, type Release } from "@/lib/changelog";
 import { haptics } from "@/lib/haptics";
-import { getPreference, setPreference } from "@/lib/preferences";
+import { getPreference, setPreference, usePreference } from "@/lib/preferences";
 
 const appIcon = require("../../assets/icon.png");
 
@@ -42,10 +45,13 @@ const welcomeFeatures: Feature[] = [
   },
 ];
 
-type IntroPage = "welcome" | "changelog";
+type IntroPage = "welcome" | "changelog" | HolidayNoteId;
 
-const markPageSeen = (page: IntroPage) =>
-  page === "welcome" ? setPreference("welcomeSeen", true) : markReleasesSeen();
+function markPageSeen(page: IntroPage) {
+  if (page === "welcome") setPreference("welcomeSeen", true);
+  else if (page === "changelog") markReleasesSeen();
+  else setPreference("lastHolidayNote", page);
+}
 
 /**
  * The welcome on the first launch, then what's new in this version. Each page is shown once,
@@ -58,20 +64,34 @@ export function useIntro() {
     ...(releases.length > 0 ? ["changelog" as const] : []),
   ]);
 
+  const { phase, entryPhase } = useSeason();
+  const lastNote = usePreference("lastHolidayNote");
+  const [skippedNote, setSkippedNote] = useState<HolidayNoteId | null>(null);
+  const note =
+    (phase === "christmas" || phase === "new-year") &&
+    phase === entryPhase &&
+    phase !== lastNote &&
+    phase !== skippedNote
+      ? phase
+      : null;
+  const page = pages[0] ?? note;
+
   const next = useCallback(() => {
-    const [page, ...rest] = pages;
     if (!page) return;
     markPageSeen(page);
-    setPages(rest);
-  }, [pages]);
+    setPages((current) => current.slice(1));
+  }, [page]);
 
-  // Swiping the sheet away skips the pages after this one too.
+  // A swipe skips the rest of onboarding. Don't mark an unseen letter as read: it comes back
+  // once, alone, on the next launch, where a swipe does mark it read. So at most one repeat.
   const close = useCallback(() => {
+    if (!pages.length && note) markPageSeen(note);
+    else setSkippedNote(note);
     pages.forEach(markPageSeen);
     setPages([]);
-  }, [pages]);
+  }, [pages, note]);
 
-  return { page: pages[0] ?? null, hasNextPage: pages.length > 1, releases, next, close };
+  return { page, hasNextPage: pages.length + Number(!!note) > 1, releases, next, close };
 }
 
 function FeatureList({ features }: { features: Feature[] }) {
@@ -147,6 +167,10 @@ const IntroContent = memo(function IntroContent({
   onNext: () => void;
 }) {
   const bottomInset = useSheetBottomInset();
+
+  if (page === "christmas" || page === "new-year") {
+    return <HolidayLetter id={page} onClose={onNext} />;
+  }
 
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={styles.content}>
