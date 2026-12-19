@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { holidayPhase, type HolidayPhase } from "@/lib/holiday";
+import { holidayPhase, type HolidayPhase } from "@repo/data/holiday";
 
 const Season = createContext<HolidayPhase>("off");
 

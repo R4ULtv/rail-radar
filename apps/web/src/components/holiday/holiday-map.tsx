@@ -2,7 +2,7 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import { MailIcon, SnowflakeIcon, PartyPopperIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { useSelectedStation } from "@/hooks/use-selected-station";
-import type { HolidayPhase } from "@/lib/holiday";
+import type { HolidayPhase } from "@repo/data/holiday";
 import { MapEffect } from "./effects";
 import { HolidayNote, NoteBanner } from "./note";
 

@@ -1,3 +1,4 @@
+import { holidayNotes } from "@repo/data/holiday";
 import { useId, type RefObject } from "react";
 import { ArrowRightIcon, XIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
@@ -108,6 +109,7 @@ export function HolidayNote({
   finalFocus: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
+  const note = holidayNotes[newYear ? "new-year" : "christmas"];
   return (
     <Dialog
       open={open}
@@ -136,33 +138,12 @@ export function HolidayNote({
           </svg>
         </div>
         <DialogTitle className="text-2xl font-semibold tracking-tight text-balance">
-          {newYear ? "Happy New Year!" : "Merry Christmas!"}
+          {note.title}
         </DialogTitle>
         <div className="space-y-4 text-[15px] leading-relaxed text-pretty text-foreground/80">
-          {newYear ? (
-            <>
-              <p>
-                One of my favourite things about Rail Radar’s first year is knowing that someone,
-                somewhere, opened this map to find their train home.
-              </p>
-              <p>
-                Thanks for being here from the start. Here’s to new places, old friends and a window
-                seat in 2027.
-              </p>
-            </>
-          ) : (
-            <>
-              <p>
-                I started building Rail Radar in my spare time earlier this year. It makes me smile
-                to think this little map might help someone catch their train home for Christmas.
-              </p>
-              <p>
-                Whether you’re travelling today or just watching the snow fall on the map, thanks
-                for being here for our first Christmas.
-              </p>
-              <p>Safe travels,</p>
-            </>
-          )}
+          {note.paragraphs.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
         </div>
         <p>
           <span className="sr-only">Raul</span>
