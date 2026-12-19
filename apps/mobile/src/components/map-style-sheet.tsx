@@ -11,6 +11,7 @@ import { useEffect, useRef } from "react";
 import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 import { useUniwind } from "uniwind";
 
+import { useSeason } from "@/components/holiday/season";
 import { MapAttribution } from "@/components/map-attribution";
 import { useSheetBottomInset, type SheetPosition } from "@/components/map-controls";
 import { sheetBackgroundStyle, SheetHeader } from "@/components/sheet-header";
@@ -88,14 +89,21 @@ function MapStyleOption({
   );
 }
 
-/** Every metro and light rail line on the map. Off at first, since it's busy. */
-function TransitLinesRow() {
-  const isSelected = usePreference("showTransitLines");
+function MapToggle({
+  preference,
+  title,
+  description,
+}: {
+  preference: "showTransitLines" | "snowfall";
+  title: string;
+  description?: string;
+}) {
+  const isSelected = usePreference(preference);
   // The switch's own off color is the row's, so it would show only its thumb.
   const [offColor, accentColor] = useThemeColor(["surface-tertiary", "accent"]);
   const toggle = (next: boolean) => {
     haptics.selection();
-    setPreference("showTransitLines", next);
+    setPreference(preference, next);
   };
 
   return (
@@ -107,8 +115,10 @@ function TransitLinesRow() {
         onPress={() => toggle(!isSelected)}
       >
         <ListGroup.ItemContent>
-          <ListGroup.ItemTitle>Metro & light rail</ListGroup.ItemTitle>
-          <ListGroup.ItemDescription>Show every line when zoomed in</ListGroup.ItemDescription>
+          <ListGroup.ItemTitle>{title}</ListGroup.ItemTitle>
+          {description ? (
+            <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
+          ) : null}
         </ListGroup.ItemContent>
         <ListGroup.ItemSuffix>
           {/* The row is the switch for screen readers. */}
@@ -142,6 +152,7 @@ export function MapStyleSheet({
   const sheetRef = useRef<BottomSheet>(null);
   const [surfaceColor, mutedColor] = useThemeColor(["surface", "muted"]);
   const mapStyle = usePreference("mapStyle");
+  const { snowSeason } = useSeason();
 
   // Android back closes the sheet instead of leaving the app.
   useEffect(() => {
@@ -183,8 +194,13 @@ export function MapStyleSheet({
             />
           ))}
         </View>
-        <View className="mt-6">
-          <TransitLinesRow />
+        <View className="mt-6 gap-2">
+          <MapToggle
+            preference="showTransitLines"
+            title="Metro & light rail"
+            description="Show every line when zoomed in"
+          />
+          {snowSeason ? <MapToggle preference="snowfall" title="Snowfall" /> : null}
         </View>
         <MapAttribution className="mt-8" getMapFeedbackUrl={getMapFeedbackUrl} />
       </BottomSheetView>

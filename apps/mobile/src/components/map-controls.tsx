@@ -3,6 +3,7 @@ import MapIcon from "lucide-react-native/icons/map";
 import Navigation from "lucide-react-native/icons/navigation";
 import NavigationOff from "lucide-react-native/icons/navigation-off";
 import Settings from "lucide-react-native/icons/settings";
+import Snowflake from "lucide-react-native/icons/snowflake";
 import { Children, Fragment, useCallback, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -27,8 +28,10 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, G, Line, Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
+import { useUniwind } from "uniwind";
 
 import { haptics } from "@/lib/haptics";
+import { setPreference, usePreference } from "@/lib/preferences";
 
 // Round map buttons, modelled on Apple Maps.
 const controlSize = 40;
@@ -145,6 +148,37 @@ export function SettingsButton({ onPress }: { onPress: () => void }) {
   return (
     <MapControl accessibilityLabel="Settings" onPress={onPress}>
       <Settings size={iconSize} color={foreground} />
+    </MapControl>
+  );
+}
+
+export function SnowfallButton() {
+  const enabled = usePreference("snowfall");
+  const [surface, muted] = useThemeColor(["surface", "muted"]);
+  const activeColor = useUniwind().theme === "dark" ? "#bae6fd" : "#0369a1";
+
+  return (
+    <MapControl
+      accessibilityRole="switch"
+      accessibilityLabel="Snow on the map"
+      accessibilityState={{ checked: enabled }}
+      onPress={() => {
+        haptics.selection();
+        setPreference("snowfall", !enabled);
+      }}
+    >
+      <Snowflake size={iconSize} color={enabled ? activeColor : muted} />
+      {!enabled ? (
+        <Svg
+          style={StyleSheet.absoluteFill}
+          width={controlSize}
+          height={controlSize}
+          accessible={false}
+        >
+          <Path d="M12 12L28 28" stroke={surface} strokeWidth={4} strokeLinecap="round" />
+          <Path d="M12 12L28 28" stroke={muted} strokeWidth={1.6} strokeLinecap="round" />
+        </Svg>
+      ) : null}
     </MapControl>
   );
 }

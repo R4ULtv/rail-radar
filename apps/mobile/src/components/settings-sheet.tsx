@@ -36,6 +36,8 @@ import Animated from "react-native-reanimated";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { expo } from "../../app.json";
+import { HolidayLetter } from "@/components/holiday/letter";
+import { useSeason } from "@/components/holiday/season";
 import { AppDialog, useAppDialog } from "@/components/app-dialog";
 import {
   SettingsButton,
@@ -380,6 +382,17 @@ const SettingsContent = memo(function SettingsContent({
   const bottomInset = useSheetBottomInset();
   const mutedColor = useThemeColor("muted");
   const [scrollRef, scrollOffset] = useSheetScrollOffset();
+  const { phase } = useSeason();
+  const [reading, setReading] = useState(false);
+
+  if (reading && phase !== "off") {
+    return (
+      <HolidayLetter
+        id={phase === "new-year" ? "new-year" : "christmas"}
+        onClose={() => setReading(false)}
+      />
+    );
+  }
 
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={styles.content}>
@@ -400,6 +413,21 @@ const SettingsContent = memo(function SettingsContent({
           <SectionTitle icon={<Palette size={14} color={mutedColor} />}>Appearance</SectionTitle>
           <ThemeTabs />
         </View>
+
+        {phase !== "off" ? (
+          <View className="mt-5">
+            <ListGroup variant="secondary">
+              <Row
+                icon={Mail}
+                title="A note from Raul"
+                description={
+                  phase === "new-year" ? "Happy New Year!" : "Our first Christmas together"
+                }
+                onPress={() => setReading(true)}
+              />
+            </ListGroup>
+          </View>
+        ) : null}
 
         <Section
           title="Privacy"

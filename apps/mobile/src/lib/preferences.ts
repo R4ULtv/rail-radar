@@ -1,3 +1,4 @@
+import type { HolidayNoteId } from "@repo/data/holiday";
 import { File, Paths } from "expo-file-system";
 import { useSyncExternalStore } from "react";
 
@@ -10,6 +11,8 @@ type Preferences = {
   /** Every metro and light rail line on the map, not just the open one's. Off: it's busy. */
   showTransitLines: boolean;
   welcomeSeen: boolean;
+  lastHolidayNote: HolidayNoteId | null;
+  snowfall: boolean;
   nearbyButtonUsed: boolean;
   lastSeenRelease: string | null;
 };
@@ -19,6 +22,8 @@ const defaults: Preferences = {
   mapStyle: "simple",
   showTransitLines: false,
   welcomeSeen: false,
+  lastHolidayNote: null,
+  snowfall: true,
   nearbyButtonUsed: false,
   lastSeenRelease: null,
 };
@@ -44,6 +49,11 @@ function normalize(value: unknown): Preferences {
       typeof saved.showTransitLines === "boolean"
         ? saved.showTransitLines
         : defaults.showTransitLines,
+    lastHolidayNote:
+      saved.lastHolidayNote === "christmas" || saved.lastHolidayNote === "new-year"
+        ? saved.lastHolidayNote
+        : null,
+    snowfall: typeof saved.snowfall === "boolean" ? saved.snowfall : defaults.snowfall,
     welcomeSeen: typeof saved.welcomeSeen === "boolean" ? saved.welcomeSeen : defaults.welcomeSeen,
     nearbyButtonUsed:
       typeof saved.nearbyButtonUsed === "boolean"

@@ -6,6 +6,11 @@ the commit they were built from.
 
 ## [Unreleased]
 
+### Added
+
+- Christmas and New Year notes from Raul open once each and can be read again in Settings.
+- Toggle snow directly on the map or in Map style. New Year brings a short fireworks display.
+
 ## [0.7.3] (16) – 2026-12-08
 
 ### Added

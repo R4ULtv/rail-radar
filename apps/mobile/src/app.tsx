@@ -10,6 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AppDialog, useAppDialog } from "@/components/app-dialog";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { SeasonProvider } from "@/components/holiday/season";
 import { MapScreen } from "@/components/map-screen";
 import { createErrorReport, type CapturedError } from "@/lib/error-report";
 import { applySavedTheme } from "@/lib/theme";
@@ -84,7 +85,9 @@ export default function App() {
           <ErrorBoundary
             fallback={(reset, failure) => <AppError onRetry={reset} failure={failure} />}
           >
-            <MapScreen />
+            <SeasonProvider>
+              <MapScreen />
+            </SeasonProvider>
           </ErrorBoundary>
         </HeroUINativeProvider>
       </SafeAreaProvider>

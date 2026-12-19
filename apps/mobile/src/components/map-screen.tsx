@@ -27,6 +27,7 @@ import {
   MapStyleButton,
   NearbyButton,
   SheetControls,
+  SnowfallButton,
   TopControls,
   useIsSheetFullyOpen,
   useMapHeading,
@@ -34,6 +35,9 @@ import {
   useSheetTopInset,
   type SheetCloseAction,
 } from "@/components/map-controls";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { HolidayEffects } from "@/components/holiday/effects";
+import { useSeason } from "@/components/holiday/season";
 import { IntroSheet, useIntro } from "@/components/intro-sheet";
 import { LineSheet } from "@/components/line-sheet";
 import { MapStyleSheet } from "@/components/map-style-sheet";
@@ -301,6 +305,7 @@ export function MapScreen() {
   const [nearbyError, setNearbyError] = useState<string | null>(null);
   const hasUsedNearby = usePreference("nearbyButtonUsed");
   const showTransitLines = usePreference("showTransitLines");
+  const { phase, snowSeason } = useSeason();
   const intro = useIntro();
   const isIntroOpen = intro.page !== null;
   const {
@@ -311,7 +316,7 @@ export function MapScreen() {
     locate,
   } = useUserLocation(!isIntroOpen);
   const isOnline = useIsOnline();
-  const [{ failed: mapFailed, key: mapKey }, dispatchMapRecovery] = useReducer(
+  const [{ failed: mapFailed, hasLoaded, key: mapKey }, dispatchMapRecovery] = useReducer(
     reduceMapRecovery,
     isOnline,
     initialMapRecovery,
@@ -786,6 +791,11 @@ export function MapScreen() {
         ) : null}
       </Mapbox.MapView>
 
+      {phase !== "off" ? (
+        <ErrorBoundary fallback={() => null}>
+          <HolidayEffects visible={hasLoaded && !isIntroOpen && !isMapLocked} />
+        </ErrorBoundary>
+      ) : null}
       <StatusBarBlur />
 
       <TopControls
@@ -798,6 +808,7 @@ export function MapScreen() {
         top={insets.top + 12}
       >
         <Settings locationStatus={locationStatus} getMapFeedbackUrl={getMapFeedbackUrl} />
+        {snowSeason ? <SnowfallButton /> : null}
       </TopControls>
 
       <SheetControls

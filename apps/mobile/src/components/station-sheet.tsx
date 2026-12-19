@@ -62,6 +62,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CountryFlag } from "@/components/country-flag";
+import { useSnowCap } from "@/components/holiday/snow-cap";
 import {
   NearbyIcon,
   useSheetBottomInset,
@@ -1022,6 +1023,7 @@ export function StationSheet({
   onSelectNearbyStation,
   position,
 }: StationSheetProps) {
+  const backgroundComponent = useSnowCap();
   const topInset = useSheetTopInset();
   const { height: screenHeight } = useWindowDimensions();
   const sheetRef = useRef<BottomSheet>(null);
@@ -1086,6 +1088,7 @@ export function StationSheet({
       animatedPosition={position.animatedPosition}
       enableOverDrag={false}
       enablePanDownToClose
+      backgroundComponent={backgroundComponent}
       backgroundStyle={[sheetBackgroundStyle, { backgroundColor: surfaceColor }]}
       handleIndicatorStyle={{ backgroundColor: mutedColor }}
       onChange={(next) => {
