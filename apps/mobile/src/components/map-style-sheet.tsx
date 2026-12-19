@@ -1,6 +1,6 @@
 import BottomSheet, {
   BottomSheetBackdrop,
-  BottomSheetView,
+  BottomSheetScrollView,
   type BottomSheetBackdropProps,
 } from "@gorhom/bottom-sheet";
 import { Image } from "expo-image";
@@ -13,7 +13,11 @@ import { useUniwind } from "uniwind";
 
 import { useSeason } from "@/components/holiday/season";
 import { MapAttribution } from "@/components/map-attribution";
-import { useSheetBottomInset, type SheetPosition } from "@/components/map-controls";
+import {
+  useSheetBottomInset,
+  useSheetTopInset,
+  type SheetPosition,
+} from "@/components/map-controls";
 import { sheetBackgroundStyle, SheetHeader } from "@/components/sheet-header";
 import { haptics } from "@/lib/haptics";
 import { setPreference, usePreference, type MapStyle } from "@/lib/preferences";
@@ -149,6 +153,7 @@ export function MapStyleSheet({
   getMapFeedbackUrl: () => string;
 }) {
   const bottomInset = useSheetBottomInset();
+  const topInset = useSheetTopInset();
   const sheetRef = useRef<BottomSheet>(null);
   const [surfaceColor, mutedColor] = useThemeColor(["surface", "muted"]);
   const mapStyle = usePreference("mapStyle");
@@ -169,6 +174,7 @@ export function MapStyleSheet({
       ref={sheetRef}
       // Mounted open, since calls made before the sheet has measured itself are dropped.
       index={0}
+      topInset={topInset}
       animatedIndex={position.animatedIndex}
       animatedPosition={position.animatedPosition}
       enableOverDrag={false}
@@ -178,7 +184,11 @@ export function MapStyleSheet({
       handleIndicatorStyle={{ backgroundColor: mutedColor }}
       onClose={onClose}
     >
-      <BottomSheetView style={[styles.content, { paddingBottom: bottomInset }]}>
+      {/* Keep the last switch and attribution reachable with large text on small screens. */}
+      <BottomSheetScrollView
+        bounces={false}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomInset }]}
+      >
         <SheetHeader
           title="Map style"
           closeLabel="Close map style"
@@ -203,7 +213,7 @@ export function MapStyleSheet({
           {snowSeason ? <MapToggle preference="snowfall" title="Snowfall" /> : null}
         </View>
         <MapAttribution className="mt-8" getMapFeedbackUrl={getMapFeedbackUrl} />
-      </BottomSheetView>
+      </BottomSheetScrollView>
     </BottomSheet>
   );
 }
