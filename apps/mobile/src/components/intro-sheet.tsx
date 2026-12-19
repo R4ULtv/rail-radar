@@ -82,7 +82,8 @@ export function useIntro() {
     setPages((current) => current.slice(1));
   }, [page]);
 
-  // A swipe skips the rest of onboarding. Don't mark an unseen letter as read.
+  // A swipe skips the rest of onboarding. Don't mark an unseen letter as read: it comes back
+  // once, alone, on the next launch, where a swipe does mark it read. So at most one repeat.
   const close = useCallback(() => {
     if (!pages.length && note) markPageSeen(note);
     else setSkippedNote(note);
