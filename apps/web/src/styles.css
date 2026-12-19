@@ -102,7 +102,8 @@ html[data-app-ticket-dismissed] [data-app-ticket] {
   }
 }
 
-[data-holiday] [data-map-search]::before {
+[data-holiday] [data-map-search]::before,
+[data-snow-cap]::before {
   content: "";
   position: absolute;
   z-index: 1;
