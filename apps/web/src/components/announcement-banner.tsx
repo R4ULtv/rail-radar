@@ -6,6 +6,7 @@ import { LazyMotion, domAnimation, m, AnimatePresence } from "motion/react";
 import { Link } from "@tanstack/react-router";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import { cn } from "@repo/ui/lib/utils";
+import { useSelectedStation } from "@/hooks/use-selected-station";
 import { prerenderedPageLinkProps } from "@/lib/station-prerender";
 
 const STORAGE_KEY = "banner-dismissed-v20";
@@ -17,6 +18,7 @@ const getServerSnapshot = () => false;
 export function AnnouncementBanner() {
   const shouldShow = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const [dismissed, setDismissed] = useState(false);
+  const { selectedStation } = useSelectedStation();
 
   const visible = shouldShow && !dismissed;
 
@@ -34,7 +36,11 @@ export function AnnouncementBanner() {
             animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
             exit={{ opacity: 0, y: -12, filter: "blur(4px)" }}
             transition={{ duration: 0.2, ease: "easeOut" }}
-            className="absolute z-40 top-[calc(--spacing(4)+(--spacing(10))+(--spacing(2)))] left-4 right-4 md:top-4 md:left-[calc(--spacing(4)+20rem+(--spacing(3)))] md:right-auto"
+            className={cn(
+              "pointer-events-auto absolute z-40 top-[calc(--spacing(4)+(--spacing(10))+(--spacing(2)))] left-4 right-4 md:top-4 md:left-[calc(--spacing(4)+20rem+(--spacing(3)))] md:right-auto",
+              // On mobile the map controls move under the search bar while a station is open.
+              selectedStation && "max-md:hidden",
+            )}
           >
             <div
               role="status"

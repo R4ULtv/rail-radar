@@ -321,6 +321,7 @@ function ConfiguredMap() {
         <SelectedStationProvider>
           <StationMarkers />
           <Search />
+          {/* In the holidays HolidayMap shows it, once its note banner is gone. */}
           {phase === "off" && <AnnouncementBanner />}
           <MapControls
             userLocation={userLocation}

@@ -193,9 +193,11 @@ export function MapControls({
       <div
         className={cn(
           "pointer-events-none absolute inset-0 flex flex-col items-end justify-end gap-2 p-4",
-          // On desktop, align with the close button beside the 24rem station panel.
+          // On mobile the station drawer covers the bottom, so the controls sit in a row under
+          // the search bar (top-4, h-9). On desktop, align with the close button beside the
+          // 24rem station panel.
           selectedStation &&
-            "max-md:flex-row max-md:items-start max-md:pt-16 md:pr-[25.75rem] md:max-lg:pb-8",
+            "max-md:flex-row max-md:items-start max-md:pt-[calc(--spacing(4)+(--spacing(9))+(--spacing(3)))] md:pr-[25.75rem] md:max-lg:pb-8",
         )}
       >
         {children}
