@@ -1,3 +1,4 @@
+import { RailIcon } from "@/components/holiday/season";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, ArrowUpRightIcon } from "lucide-react";
 import { cn } from "@repo/ui/lib/utils";
@@ -36,7 +37,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-4xl flex-col gap-8 px-4 pb-7 pt-10 md:px-6">
         <div className="flex items-center justify-between gap-4">
           <Link to="/" className={`${focusClassName} inline-flex items-center gap-3`}>
-            <img src="/icon@64px.png" alt="" width={30} height={30} className="size-7.5" />
+            <RailIcon size={30} />
             <span className="text-base font-semibold tracking-tight">Rail Radar</span>
           </Link>
           <p className="font-mono text-[10px] tracking-[0.06em] text-muted-foreground sm:text-xs">

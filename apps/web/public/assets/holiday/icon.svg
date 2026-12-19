@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 576" fill="none">
+  <g transform="translate(0 64)">
+  <rect width="512" height="512" fill="#6363ff" paint-order="stroke" rx="128" />
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="352"
+    height="352"
+    x="80"
+    y="80"
+    alignment-baseline="middle"
+    style="color: #fff; width: 352px; height: 352px"
+    viewBox="0 0 24 24"
+  >
+    <path
+      fill="currentColor"
+      d="M8 17q-.425 0-.712-.288T7 16t.288-.712T8 15h4q-.35-.425-.562-.925T11.1 13H6q-.425 0-.712-.288T5 12t.288-.712T6 11h5.1q.125-.575.338-1.075T12 9H8q-.425 0-.712-.288T7 8t.288-.712T8 7h8q2.075 0 3.538 1.463T21 12t-1.463 3.538T16 17zm8-2q1.25 0 2.125-.875T19 12t-.875-2.125T16 9t-2.125.875T13 12t.875 2.125T16 15M4 17q-.425 0-.712-.288T3 16t.288-.712T4 15h1q.425 0 .713.288T6 16t-.288.713T5 17zm12-5"
+    />
+  </svg>
+  </g>
+  <g transform="rotate(18 382 109)">
+    <path d="M253 136Q292 14 378 9Q453 1 540 127L501 149L465 114L488 144Z" fill="#ed3646"/>
+    <path d="M426 135L435 77Q465 114 490 120L498 150Z" fill="#ae192e"/>
+    <rect x="232" y="115" width="270" height="67" rx="33" fill="#fffafa"/>
+    <circle cx="532" cy="139" r="39" fill="#fffafa"/>
+  </g>
+</svg>

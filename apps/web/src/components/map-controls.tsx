@@ -28,13 +28,15 @@ type UserLocation = {
   latitude: number;
 };
 
-type MapControlsProps = {
+export type MapControlsProps = {
+  children?: React.ReactNode;
   userLocation: UserLocation | null;
   isAutoLocating: boolean;
   onUserLocationChange: (location: UserLocation) => void;
 };
 
 export function MapControls({
+  children,
   userLocation,
   isAutoLocating,
   onUserLocationChange,
@@ -164,6 +166,7 @@ export function MapControls({
 
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return;
       handleKeyboardShortcut(event);
     };
 
@@ -183,6 +186,7 @@ export function MapControls({
         </Marker>
       )}
       <div className="absolute bottom-4 right-4 z-30 flex flex-col gap-2">
+        {children}
         <Button
           variant="outline"
           size="icon-sm"

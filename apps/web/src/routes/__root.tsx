@@ -9,6 +9,7 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Analytics } from "@/components/analytics";
+import { SeasonProvider } from "@/components/holiday/season";
 import { SiteFooter } from "@/components/site-footer";
 import { appTicketDismissedScript } from "@/components/app-ticket";
 import { env } from "@/lib/env";
@@ -153,7 +154,9 @@ function RootDocument() {
         <HeadContent />
       </head>
       <body className="antialiased">
-        <PageLayout />
+        <SeasonProvider>
+          <PageLayout />
+        </SeasonProvider>
         <Analytics />
         <Scripts />
       </body>

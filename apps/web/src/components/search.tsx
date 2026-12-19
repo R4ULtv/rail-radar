@@ -566,7 +566,7 @@ export function Search() {
   if (isMobile) {
     return (
       <LazyMotion features={domAnimation}>
-        <div className="absolute z-50 top-4 right-4 left-4 font-sans">
+        <div data-map-search="" className="absolute z-50 top-4 right-4 left-4 font-sans">
           <Button
             type="button"
             size="lg"
@@ -643,7 +643,10 @@ export function Search() {
   // Desktop view - floating card with dropdown
   return (
     <LazyMotion features={domAnimation}>
-      <div className="absolute z-50 top-4 left-4 flex flex-col gap-2 md:w-80 w-[calc(100svw-32px)] pointer-events-none font-sans">
+      <div
+        data-map-search=""
+        className="absolute z-50 top-4 left-4 flex flex-col gap-2 md:w-80 w-[calc(100svw-32px)] pointer-events-none font-sans"
+      >
         <InputGroup className="pointer-events-auto h-9 bg-card shadow-md dark:bg-card">
           <InputGroupInput
             ref={inputRef}
