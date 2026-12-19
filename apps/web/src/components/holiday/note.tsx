@@ -1,7 +1,7 @@
+import { useId, type RefObject } from "react";
 import { ArrowRightIcon, XIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Dialog, DialogContent, DialogTitle } from "@repo/ui/components/dialog";
-import { useId } from "react";
 
 function Stamp({ newYear }: { newYear: boolean }) {
   const edge = useId();
@@ -64,7 +64,7 @@ export function NoteBanner({
   onDismiss: () => void;
 }) {
   return (
-    <div className="absolute top-16 left-4 right-4 z-40 flex max-w-md items-center rounded-3xl bg-card pr-2 font-sans text-card-foreground shadow-md ring-1 ring-border md:top-4 md:left-[21.75rem] md:right-auto [@media(max-height:430px)]:hidden">
+    <div className="pointer-events-auto absolute top-16 left-4 right-4 z-40 flex max-w-md items-center rounded-3xl bg-card pr-2 font-sans text-card-foreground shadow-md ring-1 ring-border md:top-4 md:left-[21.75rem] md:right-auto [@media(max-height:430px)]:hidden">
       <button
         type="button"
         onClick={onRead}
@@ -100,10 +100,12 @@ export function NoteBanner({
 export function HolidayNote({
   newYear,
   open,
+  finalFocus,
   onClose,
 }: {
   newYear: boolean;
   open: boolean;
+  finalFocus: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
   return (
@@ -113,7 +115,10 @@ export function HolidayNote({
         if (!value) onClose();
       }}
     >
-      <DialogContent className="max-h-[90svh] gap-4 overflow-y-auto p-6 sm:p-8">
+      <DialogContent
+        finalFocus={finalFocus}
+        className="max-h-[90svh] gap-4 overflow-y-auto p-6 sm:p-8"
+      >
         <div className="mb-1 flex h-16 items-center" aria-hidden="true">
           <Stamp newYear={newYear} />
           <svg

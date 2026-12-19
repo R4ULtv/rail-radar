@@ -1,7 +1,6 @@
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { MailIcon, SnowflakeIcon, PartyPopperIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
-import { MapControls, type MapControlsProps } from "@/components/map-controls";
 import { useSelectedStation } from "@/hooks/use-selected-station";
 import type { HolidayPhase } from "@/lib/holiday";
 import { MapEffect } from "./effects";
@@ -36,17 +35,16 @@ const snowKey = "holiday-2026:snow-off";
 export default function HolidayMap({
   phase,
   ready,
-  controls,
 }: {
   phase: Exclude<HolidayPhase, "off">;
   ready: boolean;
-  controls: MapControlsProps;
 }) {
   const { selectedStation } = useSelectedStation();
   const reduced = useSyncExternalStore(subscribe, () => motion().matches);
   const newYear = phase === "new-year";
   const noteKey = newYear ? "holiday-2026:note:new-year" : "holiday-2026:note:christmas";
   const [dismissed, setDismissed] = useState(() => stored(noteKey));
+  const mailButton = useRef<HTMLButtonElement>(null);
   const [reading, setReading] = useState(false);
   const [snow, setSnow] = useState(() => !stored(snowKey));
   const [replay, setReplay] = useState(0);
@@ -67,13 +65,15 @@ export default function HolidayMap({
       <HolidayNote
         newYear={newYear}
         open={reading}
+        finalFocus={mailButton}
         onClose={() => {
           setReading(false);
           dismiss();
         }}
       />
-      <MapControls {...controls}>
+      <div className="pointer-events-auto z-30 flex gap-2 [flex-direction:inherit]">
         <Button
+          ref={mailButton}
           variant="outline"
           size="icon-sm"
           className="size-9 bg-card md:size-8 dark:bg-card"
@@ -112,7 +112,7 @@ export default function HolidayMap({
               <SnowflakeIcon />
             </Button>
           ))}
-      </MapControls>
+      </div>
     </>
   );
 }

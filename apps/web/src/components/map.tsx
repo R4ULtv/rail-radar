@@ -1,7 +1,7 @@
 "use client";
 
 import "mapbox-gl/dist/mapbox-gl.css";
-import { ClientOnly } from "@tanstack/react-router";
+import { CatchBoundary, ClientOnly } from "@tanstack/react-router";
 import {
   lazy,
   Suspense,
@@ -282,8 +282,6 @@ function ConfiguredMap() {
     dispatch({ type: "setUserLocation", location });
   }, []);
 
-  const controls = { userLocation, isAutoLocating, onUserLocationChange: handleUserLocationChange };
-
   return (
     <div className="relative h-full w-full" data-holiday={phase !== "off" || undefined}>
       {hasMapLoadError ? (
@@ -323,21 +321,24 @@ function ConfiguredMap() {
         <SelectedStationProvider>
           <StationMarkers />
           <Search />
-          {phase === "off" ? (
-            <>
-              <AnnouncementBanner />
-              <MapControls {...controls} />
-            </>
-          ) : (
-            <Suspense fallback={<MapControls {...controls} />}>
-              <HolidayMap
-                key={phase === "new-year" ? "year" : "christmas"}
-                phase={phase}
-                ready={isMapLoaded}
-                controls={controls}
-              />
-            </Suspense>
-          )}
+          {phase === "off" && <AnnouncementBanner />}
+          <MapControls
+            userLocation={userLocation}
+            isAutoLocating={isAutoLocating}
+            onUserLocationChange={handleUserLocationChange}
+          >
+            {phase !== "off" && (
+              <CatchBoundary getResetKey={() => phase} errorComponent={() => null}>
+                <Suspense fallback={null}>
+                  <HolidayMap
+                    key={phase === "new-year" ? "year" : "christmas"}
+                    phase={phase}
+                    ready={isMapLoaded}
+                  />
+                </Suspense>
+              </CatchBoundary>
+            )}
+          </MapControls>
           <StationInfo />
           <NearbyStationFinder onLocation={handleUserLocationChange} />
         </SelectedStationProvider>

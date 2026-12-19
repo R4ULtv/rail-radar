@@ -332,7 +332,7 @@ function SearchContent({
 
 export function Search() {
   const isMobile = useIsMobile();
-  const { selectStation, savedStations, recentStations } = useSelectedStation();
+  const { selectedStation, selectStation, savedStations, recentStations } = useSelectedStation();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const { search, setSearch } = useHomeSearch();
   const urlQuery = search.q ?? "";
@@ -645,7 +645,11 @@ export function Search() {
     <LazyMotion features={domAnimation}>
       <div
         data-map-search=""
-        className="absolute z-50 top-4 left-4 flex flex-col gap-2 md:w-80 w-[calc(100svw-32px)] pointer-events-none font-sans"
+        className={cn(
+          "absolute z-50 top-4 left-4 flex flex-col gap-2 md:w-80 w-[calc(100svw-32px)] pointer-events-none font-sans",
+          // Leave a column for the map controls between search and the station panel.
+          selectedStation && "md:max-w-[calc(100%-29.5rem)]",
+        )}
       >
         <InputGroup className="pointer-events-auto h-9 bg-card shadow-md dark:bg-card">
           <InputGroupInput
