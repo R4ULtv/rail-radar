@@ -41,12 +41,23 @@ export function SeasonProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return (
-    <Season value={phase}>
-      {phase !== "off" && <link rel="icon" type="image/svg+xml" href="/assets/holiday/icon.svg" />}
-      {children}
-    </Season>
-  );
+  // Swap the head's own icon link: a second <link rel="icon"> may lose the browser's tie-break.
+  useEffect(() => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (phase === "off" || !link) return;
+    const href = link.getAttribute("href");
+    const type = link.getAttribute("type");
+    link.setAttribute("type", "image/svg+xml");
+    link.setAttribute("href", "/assets/holiday/icon.svg");
+    return () => {
+      if (href === null) link.removeAttribute("href");
+      else link.setAttribute("href", href);
+      if (type === null) link.removeAttribute("type");
+      else link.setAttribute("type", type);
+    };
+  }, [phase]);
+
+  return <Season value={phase}>{children}</Season>;
 }
 
 export function RailIcon({ size }: { size: number }) {

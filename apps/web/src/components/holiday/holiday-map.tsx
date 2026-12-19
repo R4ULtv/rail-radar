@@ -1,6 +1,7 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import { MailIcon, SnowflakeIcon, PartyPopperIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
+import { AnnouncementBanner } from "@/components/announcement-banner";
 import { useSelectedStation } from "@/hooks/use-selected-station";
 import type { HolidayPhase } from "@repo/data/holiday";
 import { MapEffect } from "./effects";
@@ -59,8 +60,11 @@ export default function HolidayMap({
       {ready &&
         !reduced &&
         (newYear ? <MapEffect key={replay} kind="fireworks" /> : snow && <MapEffect kind="snow" />)}
-      {!selectedStation && !dismissed && phase !== "winter" && (
+      {/* One banner at a time: the note first, then any announcement. */}
+      {!selectedStation && !dismissed && phase !== "winter" ? (
         <NoteBanner newYear={newYear} onRead={() => setReading(true)} onDismiss={dismiss} />
+      ) : (
+        <AnnouncementBanner />
       )}
       <HolidayNote
         newYear={newYear}
